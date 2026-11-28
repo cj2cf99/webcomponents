@@ -21,3 +21,5 @@
 
 - 2026-11-28 板块热力图与四情景估值图：HeatMap 子项目（提交 8ed4a4e）和主站（提交 119ac22，生产版本 `e4a2eb05`）已改用 0.1.3 标准组件，`components.js` 保留为只做导入和转出的页面入口。主站本机登记暂指向发布工作树 `G:/cloudflare/.release-heatmap-std-20261128`；`G:/cloudflare/myapp` 更新到该提交后，注销那两条工作树登记和两条旧 `legacy` 登记，再用 `install` 登记正式路径。
 - 遗留：主站 `src/client/heatmap/tooltip-position.js` 已不被页面使用；非法行业数据时组件保留上一张图且页面无提示，下个组件版本处理。
+- 2026-11-29 个股观察标准行与估值图（StockCheck 与主站）、图片与 TXT 控件（鱼与熊掌与主站）完成接入，主站生产版本 `5a21b265`（提交 017442e）。主站随手记、胡适页、日记图片、鱼与熊掌共用的 `records/photo-uploads.js` 换为标准模块。`photo-upload` 0.1.5 将内部类名改为 `photo-` 前缀，修正与宿主 `.url` 样式撞名。
+- 待办：`G:/selftool/recordanyting` 和 `G:/selftool/diary-attachments` 仍持有旧队列副本，下次同步主站前改用标准模块。主站本机登记仍指向发布工作树；`G:/cloudflare/myapp` 更新到 017442e 之后，注销工作树登记和旧 `legacy` 登记，再对正式路径执行 `install`。

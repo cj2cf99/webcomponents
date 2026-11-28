@@ -143,12 +143,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get(photoTag)) {
 
   #initialize(){
    if(this.#controls)return;
-   this.innerHTML='<div class="photos"></div><div class="row"><button type="button" class="choose" disabled>上传图片</button>'+
-    '<input class="files" type="file" accept="image/*" multiple hidden disabled>'+
+   this.innerHTML='<div class="photos"></div><div class="row"><button type="button" class="photo-choose" disabled>上传图片</button>'+
+    '<input class="photo-files" type="file" accept="image/*" multiple hidden disabled>'+
     '<span class="lbl">或 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴</span>'+
-    '<input class="grow url" placeholder="HTTPS 图片网址，回车获取" aria-label="图片网址" disabled></div>'+
+    '<input class="grow photo-url" placeholder="HTTPS 图片网址，回车获取" aria-label="图片网址" disabled></div>'+
     '<div class="queue" aria-live="polite"></div>';
-   const choose=this.querySelector('.choose'),files=this.querySelector('.files'),url=this.querySelector('.url');
+   const choose=this.querySelector('.photo-choose'),files=this.querySelector('.photo-files'),url=this.querySelector('.photo-url');
    this.#controls=[choose,files,url];
    choose.onclick=()=>files.click();
    files.onchange=()=>{this.addFiles(files.files);files.value='';};

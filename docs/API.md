@@ -45,7 +45,7 @@ card.dispatchEvent(new CustomEvent('flip-card-request', {detail: {face: 'back'}}
 
 导入 `photo-upload.js`，使用 `<photo-upload>` 和 `configure({endpoint, images, previewUrl})`。`endpoint` 为同源地址，`images` 是已有图片引用数组，`previewUrl` 把引用转成宿主可访问的预览地址。宿主可调用 `addFiles(files)`、`addUrl(url)` 或 `paste(clipboardData)`。组件提供图片文件、HTTPS 直链和聚焦区域内粘贴。宿主页面级 `paste` 监听须先检查 `event.defaultPrevented`，再调用 `paste`，避免重复上传。
 
-图片控件渲染到普通 DOM，样式由宿主提供。可沿用 `.row`、`.lbl`、`.grow`、`.photos > .ph > img + a.rm`、`.queue > .qi`（完成为 `.ok`，失败为 `.bad`）及 `.qi .bar > i`。
+图片控件渲染到普通 DOM，样式由宿主提供。组件自有元素类名带 `photo-` 前缀（`.photo-choose`、`.photo-files`、`.photo-url`），避免与宿主样式撞名。可沿用 `.row`、`.lbl`、`.grow`、`.photos > .ph > img + a.rm`、`.queue > .qi`（完成为 `.ok`，失败为 `.bad`）及 `.qi .bar > i`。
 
 传输沿用串行队列、最多 20 张、每批 20 秒和既有三次尝试机制。XHR 发送文件原始内容，设置 `Content-Type` 与 `X-Photo-Name`，服务返回 `{url, name?}`。监听 `photo-change` 读取 `detail.images`，监听 `photo-queue-change` 读取 `detail.pending`。删除预览只从数组移除引用。失败事件包含文件名、步骤、尝试次数、可用的 HTTP 状态及原因。队列模块仍导出 `createPhotoUploads`、`clipboardPhotos` 和 `fetchPhotoURL`。旧宿主直接调用 `createPhotoUploads` 时可继续沿用 `/api/records/photos` 默认地址。该队列模块能直接在 Node.js 导入。最终失败每项记录一次，控件另发 `component-error`。超出 20 张的拒绝项为 `PHOTO_LIMIT`；批次到期时，正在传输及尚未开始的图片均为 `PHOTO_UPLOAD_FAILED`，原因为“传输超时”。
 

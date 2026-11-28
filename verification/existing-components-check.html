@@ -98,8 +98,11 @@ try {
   assert(axisEvents===1&&logs.filter(([,detail])=>detail?.title==='去重估值').length===1,'估值错误挂载和三次尺寸变化只通知一次')
   repeated.data={title:'去重估值',price:NaN}
   assert(axisEvents===2&&logs.filter(([,detail])=>detail?.title==='去重估值').length===2,'估值重新赋值可再次诊断')
+  const collision=get('photo-upload')
+  assert(!collision.querySelector('.url,.choose,.files'),'图片控件内部类名带前缀，不与宿主样式撞名')
+  collision.remove()
   const unconfiguredPhoto=get('photo-upload'),unconfiguredTxt=get('txt-upload')
-  assert(unconfiguredPhoto.querySelector('.choose').disabled&&unconfiguredTxt.querySelector('input').disabled,'上传控件未配置时禁用')
+  assert(unconfiguredPhoto.querySelector('.photo-choose').disabled&&unconfiguredTxt.querySelector('input').disabled,'上传控件未配置时禁用')
   const hostStyles=document.createElement('style')
   hostStyles.textContent='.host-hidden { display:none }'
   document.head.append(hostStyles)
@@ -190,7 +193,7 @@ try {
   const detachedPhoto=document.createElement('photo-upload')
   detachedPhoto.configure({endpoint:'/photo',images:['data:,preview']})
   document.body.append(detachedPhoto)
-  assert(detachedPhoto.querySelectorAll('.row').length===1&&!detachedPhoto.querySelector('.choose').disabled,
+  assert(detachedPhoto.querySelectorAll('.row').length===1&&!detachedPhoto.querySelector('.photo-choose').disabled,
     '图片控件可在挂载前配置且只创建一次 DOM')
   const txt = document.createElement('txt-upload')
   txt.configure({endpoint:id=>'/txt/'+id})
