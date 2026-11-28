@@ -91,3 +91,7 @@ node docs/attachment-controls/acceptance/serve.mjs
 Set-Location 'G:\selftool\WebComponents'
 $env:MYAPP_ROOT='G:/cloudflare/.release-attachment-controls-20261129/myapp'; node docs/attachment-controls/acceptance/serve.mjs
 ```
+
+## 2026-11-29 已发布并登记
+
+生产版本 `c5c419de`，花园批次 `attachment-controls-20261129` 已完成。待用户线上截图确认。详情见[开发复核末节](../reviews/ATTACHMENT_CONTROLS_DEVELOPMENT_REVIEW_2026-11-29.md)。主目录 `G:/cloudflare/myapp` 已同步，预览已接入内容直接运行 `node docs/attachment-controls/acceptance/serve.mjs`。发布工作树的 `node_modules` 是指向主目录依赖的链接，删除工作树前先解除。

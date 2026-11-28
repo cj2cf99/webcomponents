@@ -28,5 +28,5 @@
 
 - 主站图片与 TXT 登记已改指 `G:/cloudflare/myapp` 正式路径；发布工作树和旧 `legacy` 登记已注销。
 - `recordanyting`（随手记、胡适页）和 `diary-attachments` 的旧队列副本已换为标准模块并登记，上面的对应待办完成。
-- `photo-upload` 0.1.6、`txt-upload` 0.1.5 已装在三个来源子项目和 `G:/cloudflare/myapp`（尚未提交、未部署）。发布工作树 `.release-attachment-controls-20261129` 写入相同内容，未做登记。
+- `photo-upload` 0.1.6、`txt-upload` 0.1.5 已装在三个来源子项目和 `G:/cloudflare/myapp`，2026-11-29 提交并部署（主站 be16a82，生产版本 `c5c419de`）。发布工作树 `.release-attachment-controls-20261129` 未做组件登记。
 - 热力图、个股行和估值图在 `G:/cloudflare/myapp` 下仍是旧 `legacy` 登记，本次未处理。

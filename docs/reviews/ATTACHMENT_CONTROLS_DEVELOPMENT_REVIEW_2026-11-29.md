@@ -124,3 +124,10 @@
 本轮产品代码未发现新问题。过程中自行处理：发布工作树缺依赖链接和几何文件；测试改写的一份语言报告文件已在发布工作树还原。主目录设计索引增加 `docs/design/attachment-controls.md`。发布记录在发布工作树根目录 `RELEASE_REVIEW.md`；主目录的同名文件含他人未提交内容，本次未改。
 
 仍未验证：真实图库上传、TXT 实际写入、实体手机、线上页面。上文「下一步」第 1 至 3 项已完成，剩部署确认。
+
+## 部署与登记（2026-11-29）
+
+- 用户答复「确认部署」。04:17 JST 生产版本 `c5c419de-f3f6-498b-bfa3-d104ec556c32`，100% 流量，上传 8 个静态文件，绑定 43 个无差异，匿名访问页面与脚本均 302 到 Access。恢复版本 `5a21b265`。
+- 提交并推送：主站 be16a82（发布）、9727ac8（登记回执）；`webcomponents` 58ea16d；`resourceforlater` d7cc5e7；`recordanything` a6e5ccd；`diary-attachments-source` 39258c0。两个记录类子项目的提交树在临时目录测试 39 / 3 通过。
+- 花园登记完成，回执见[清单](../attachment-controls/GARDEN_DRAFT.md)。
+- 待办：线上页面效果由用户截图确认。`recordanyting`、`diary-attachments` 本地检出落后远端，另有未提交的无关改动（随手记列表 TXT 链接及其查询、文件选择按钮样式等），未提交也未丢弃。
