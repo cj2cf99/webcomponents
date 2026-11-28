@@ -10,6 +10,11 @@ const sourceDirectory = resolve(root, 'components')
 const sources = new Map()
 let catalog
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
+const lf = bytes => Buffer.from(bytes.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')
+const matches = (saved, bytes, canonicalHash) => saved && bytes && (
+  saved === canonicalHash || saved === hash(bytes) ||
+  saved === hash(Buffer.from(lf(bytes).toString('latin1').replace(/\n/g, '\r\n'), 'latin1'))
+)
 const fail = (code, message, context = {}) => Object.assign(new Error(message), { code, ...context })
 const samePath = (a, b) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
 const inside = (base, file) => {
@@ -94,7 +99,7 @@ async function moduleFor(component) {
   try {
     const file = await realpath(source)
     if (!inside(sourceDirectory, file)) throw fail('INVALID_CATALOG_ENTRY', '组件源文件指向 components 目录之外')
-    bytes = await readFile(file)
+    bytes = lf(await readFile(file))
   } catch (error) {
     throw fail(error.code === 'INVALID_CATALOG_ENTRY' ? error.code : 'MODULE_READ_FAILED',
       '无法读取组件源文件：' + error.message, { source, cause: error.code })
@@ -115,33 +120,35 @@ const complete = async (rows, row, installed) => {
   await saveRegistry(rows)
 }
 
-async function synchronize(rows, row, dryRun = false) {
+async function synchronize(rows, row, { dryRun = false, reinstall = false } = {}) {
   const { file, bytes } = await findTarget(row.project, row.target)
-  const actual = bytes && hash(bytes)
   if (row.state === 'legacy') {
+    const actual = bytes && hash(bytes)
     if (!actual) throw fail('TARGET_UNAVAILABLE', '原项目中的登记文件缺失', { target: file, cause: 'ENOENT' })
     return actual === row.sourceHash ? '待迁移' : '待迁移，来源已变化'
   }
   const module = await moduleFor(row.component)
-  const valid = [row.installed?.hash, row.pending?.hash, module.hash]
-  if (actual && !valid.includes(actual)) {
+  const actual = bytes && hash(lf(bytes))
+  const installed = matches(row.installed?.hash, bytes, actual)
+  const pending = matches(row.pending?.hash, bytes, actual)
+  if (actual && !installed && !pending && actual !== module.hash) {
     throw fail('TARGET_MODIFIED', '文件内容与登记不一致，请先检查本地改动', {
       target: file, expectedHash: row.installed?.hash ?? row.pending?.hash, actualHash: actual,
     })
   }
-  if (!actual && row.installed) throw fail('TARGET_UNAVAILABLE', '已安装的组件文件缺失', { target: file, cause: 'ENOENT' })
-  if (actual === module.hash && row.installed?.hash === module.hash && row.installed?.version === module.version && !row.pending) {
+  if (!actual && row.installed && !reinstall) throw fail('TARGET_UNAVAILABLE', '已安装的组件文件缺失', { target: file, cause: 'ENOENT' })
+  if (actual === module.hash && installed && row.installed?.version === module.version && !row.pending) {
     return '无需变更'
   }
   if (dryRun) return actual === module.hash ? '拟补记版本' : '拟更新'
   // 先固化上次确认或部分完成的指纹，便于在下一个版本期间恢复中断。
-  if (actual && actual === row.pending?.hash) row.installed = row.pending
+  if (pending) row.installed = row.pending
   await savePending(rows, row, module)
   if (actual !== module.hash) {
     try { await atomicWrite(file, module.bytes) }
     catch (error) { throw fail('TARGET_WRITE_FAILED', '写入组件文件失败，可按原命令重试', { target: file, cause: error.code }) }
   }
-  if (hash(await readFile(file)) !== module.hash) throw fail('TARGET_VERIFY_FAILED', '写入后哈希与组件源不一致', { target: file })
+  if (hash(lf(await readFile(file))) !== module.hash) throw fail('TARGET_VERIFY_FAILED', '写入后哈希与组件源不一致', { target: file })
   await complete(rows, row, fingerprint(module))
   return actual === module.hash ? '已补记版本' : '已同步'
 }
@@ -204,14 +211,14 @@ try {
       if (row?.state === 'legacy') {
         throw fail('LEGACY_TARGET', '这是既有宿主文件，请安装到独立模块路径，再切换宿主引用', { target: info.file })
       }
-      if (!row && info.bytes && hash(info.bytes) !== module.hash) {
+      if (!row && info.bytes && hash(lf(info.bytes)) !== module.hash) {
         throw fail('TARGET_MODIFIED', '现有文件来源不明，请选择独立的组件文件路径', { target: info.file })
       }
       if (!row) {
         row = { id: randomUUID(), component, project: info.base, target: relative(info.base, info.file), state: 'managed' }
         rows.push(row)
       }
-      try { console.log(row.id + ' · ' + await synchronize(rows, row)) }
+      try { console.log(row.id + ' · ' + await synchronize(rows, row, { reinstall: true })) }
       catch (error) { report(error, command, row); process.exitCode = 1 }
     }
   } else if (command === 'update') {
@@ -221,7 +228,7 @@ try {
     const summary = { done: 0, unchanged: 0, pendingMigration: 0, planned: 0, failed: 0 }
     for (const row of chosen) {
       try {
-        const result = await synchronize(rows, row, dryRun)
+        const result = await synchronize(rows, row, { dryRun })
         const group = result === '无需变更' ? 'unchanged' : result.startsWith('待迁移') ? 'pendingMigration' : dryRun ? 'planned' : 'done'
         summary[group]++
         console.log(row.component + ' · ' + result + ' · ' + resolve(row.project, row.target))

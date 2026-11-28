@@ -25,6 +25,8 @@ node tools/components.mjs update --dry-run
 node tools/components.mjs update wipe-slider
 ```
 
-更新读取 `catalog.json` 中的当前组件版本，逐项同步已托管文件。组件源缺失和宿主目标缺失会分别报告，手改冲突附实际和预期哈希。传错选项时命令报错退出。版本变更时同步更新组件文件和目录版本号。登记操作请串行运行。登记文件 `registrations.local.json` 携带本机路径，应保留在本机。
+更新读取 `catalog.json` 中的当前组件版本，逐项同步已托管文件。组件源缺失和宿主目标缺失会分别报告，手改冲突附实际和预期哈希。托管文件仅改变 LF 或 CRLF 时视为同一内容。宿主文件缺失可用原 `install` 命令恢复。传错选项时命令报错退出。版本变更时同步更新组件文件和目录版本号。登记操作请串行运行。登记文件 `registrations.local.json` 携带本机路径，应保留在本机。
 
 既有代码通过 `register-existing` 建立来源登记。迁移成功后可以用 `unregister <登记编号>` 移除对应的旧登记，宿主文件由原项目管理。
+
+[通用回归检查](verification/README.md)可直接在仓库副本运行。交付 ZIP 排除本机登记、宿主验证资料和历史打包目录。

@@ -1,7 +1,9 @@
 const tag = 'wipe-slider'
 
 function componentError(code, operation, message, details = {}) {
-  return Object.assign(new Error(message), { code, component: tag, operation, ...details })
+  const detail = { code, component: tag, operation, ...details }
+  console.error('[wipe-slider]', { ...detail, message })
+  return Object.assign(new Error(message), detail)
 }
 
 function validate(options) {
@@ -51,7 +53,9 @@ const markup = `
 .right { clip-path:inset(0 0 0 var(--position)) }
 .rule { position:absolute; inset-block:0; left:var(--position); width:2px; transform:translateX(-50%); background:var(--wipe-accent,#6ee7ee); pointer-events:none }
 .rule span { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); display:grid; place-items:center; width:38px; height:32px; border:1px solid currentColor; border-radius:20px; background:#142432; box-shadow:0 2px 12px #0007 }
-input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize; touch-action:pan-y; direction:ltr; writing-mode:horizontal-tb }
+input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize; touch-action:pan-y; direction:ltr; writing-mode:horizontal-tb; appearance:none; background:transparent }
+input::-webkit-slider-thumb { appearance:none; width:1px; height:32px }
+input::-moz-range-thumb { width:1px; height:32px; border:0 }
 input:focus-visible + .rule span { outline:3px solid white; outline-offset:3px }
 .play, .error button { border:1px solid #ffffff70; border-radius:8px; background:#142432; color:inherit; padding:5px 10px; font:inherit; cursor:pointer }
 .play { position:absolute; inset:8px 8px auto auto }
@@ -200,9 +204,9 @@ class WipeSlider extends HTMLElement {
     const box = this.shadowRoot.querySelector('.error[data-side=' + side + ']')
     box.querySelector('span').textContent = label + kind + ' · ' + causeText
     box.hidden = false
-    this.dispatchEvent(new CustomEvent('component-error', { bubbles: true, composed: true,
-      detail: { code, component: tag, operation, message, side, mediaType: item.type, source, ...details },
-    }))
+    const detail = { code, component: tag, operation, message, side, mediaType: item.type, source, ...details }
+    console.error('[wipe-slider]', detail)
+    this.dispatchEvent(new CustomEvent('component-error', { bubbles: true, composed: true, detail }))
   }
 }
 

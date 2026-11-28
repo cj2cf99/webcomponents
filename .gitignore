@@ -1,2 +1,11 @@
 registrations.local.json
 registrations.local.json.*.tmp
+/archives/
+!/verification/
+/verification/*
+!/verification/README.md
+!/verification/browser-checks.mjs
+!/verification/existing-components-check.html
+!/verification/existing-components-check.mjs
+!/verification/new-components-check.html
+!/verification/registry-check.mjs

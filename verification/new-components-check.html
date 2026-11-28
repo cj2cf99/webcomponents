@@ -1,0 +1,96 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><body><script type="module">
+import '../components/wipe-slider.js'
+import '../components/flip-card.js'
+const checks = []
+const logs=[]
+const originalLog=console.error.bind(console)
+console.error=(...args)=>{logs.push(args);originalLog(...args)}
+const assert = (result, label) => { if (!result) throw Error(label); checks.push(label) }
+const until = async test => {
+  for (let i = 0; i < 100; i++) {
+    if (test()) return true
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  return false
+}
+try {
+  const canvas = document.createElement('canvas')
+  canvas.width = 24; canvas.height = 24
+  const paint = canvas.getContext('2d')
+  paint.fillStyle = 'blue'; paint.fillRect(0, 0, 24, 24)
+  const image = { type: 'image', src: canvas.toDataURL(), alt: '测试' }
+  const stream = canvas.captureStream(10)
+  const rec = new MediaRecorder(stream)
+  const chunks = []
+  rec.ondataavailable = e => chunks.push(e.data)
+  const done = new Promise(resolve => rec.onstop = resolve)
+  rec.start()
+  await new Promise(resolve => setTimeout(resolve, 180))
+  paint.fillStyle = 'red'; paint.fillRect(0, 0, 24, 24)
+  await new Promise(resolve => setTimeout(resolve, 180))
+  rec.stop(); await done
+  const video = { type: 'video', src: URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })) }
+  const wipe = document.createElement('wipe-slider')
+  document.body.append(wipe)
+  const types = ['image', 'video']
+  for (const left of [image, video]) for (const right of [image, video]) {
+    wipe.configure({ left, right, width: 'min(100%, 320px)', aspectRatio: '2 / 1', position: 30, loading: 'eager' })
+    assert(await until(() => [...wipe.shadowRoot.querySelectorAll('img,video')].every(el => el.tagName === 'IMG' ? el.naturalWidth : el.readyState >= 1)),
+      left.type + ' / ' + right.type + ' 加载')
+  }
+  assert(wipe.clientWidth === 320 && wipe.clientHeight === 160, '调用尺寸')
+  const play = wipe.shadowRoot.querySelector('.play')
+  play.click()
+  assert(await until(() => [...wipe.shadowRoot.querySelectorAll('video')].every(v => !v.paused)), '两路播放')
+  play.click()
+  assert([...wipe.shadowRoot.querySelectorAll('video')].every(v => v.paused), '两路暂停')
+  const range = wipe.shadowRoot.querySelector('input')
+  let position
+  wipe.addEventListener('wipe-change', event => { position = event.detail.position })
+  for (const value of [0, 100]) {
+    range.value = value
+    range.dispatchEvent(new Event('input'))
+    range.dispatchEvent(new Event('change'))
+    assert(position === value && getComputedStyle(wipe.shadowRoot.querySelector('.stage')).getPropertyValue('--position') === value + '%', '边界 ' + value)
+  }
+  try { wipe.configure({ left: image, right: image, position: 105 }); throw Error('未拒绝') }
+  catch (error) { assert(error.field === 'position' && range.value === '100', '无效配置保留原状态') }
+  let diagnosed
+  wipe.addEventListener('component-error', ({detail}) => { diagnosed = detail })
+  wipe.configure({ left: image, right: { ...image, src: 'data:image/png,broken' }, loading: 'eager' })
+  assert(await until(() => diagnosed?.code === 'MEDIA_LOAD_FAILED') && diagnosed.side === 'right' &&
+    wipe.shadowRoot.querySelector('.left img').naturalWidth && diagnosed.source === 'data:', '坏图定位且另一侧可用')
+  assert(wipe.shadowRoot.querySelector('.error[data-side=right] span').textContent.includes('加载原因'), '界面给出可读加载失败原因')
+  const lazy = document.createElement('wipe-slider')
+  lazy.style.marginTop = '300vh'
+  lazy.configure({left:image,right:image,width:'160px'})
+  document.body.append(lazy)
+  assert(!lazy.shadowRoot.querySelector('img'), '离屏素材延迟加载')
+  lazy.scrollIntoView()
+  assert(await until(() => lazy.shadowRoot.querySelectorAll('img').length===2), '进入视口加载两侧素材')
+  lazy.remove()
+  window.scrollTo(0,0)
+  const card = document.createElement('flip-card')
+  document.body.append(card)
+  const signals = []
+  card.addEventListener('flip-card-change', e => signals.push(e.detail))
+  card.addEventListener('component-error', e => signals.push(e.detail))
+  card.configure({ question: '<b>问题</b>', answer: '解答', width: '300px', height: '150px' })
+  const face = card.shadowRoot.querySelector('button')
+  assert(face.dataset.face === 'front' && card.clientHeight === 150 && !face.querySelector('.text b'), '卡片初始面、尺寸、纯文本')
+  face.click()
+  assert(signals.at(-1).face === 'back' && signals.at(-1).source === 'user', '点击翻面')
+  assert(face.querySelector('.front').inert && !face.querySelector('.back').inert, '隐藏面退出交互')
+  const request = face => card.dispatchEvent(new CustomEvent('flip-card-request', { detail: { face } }))
+  request('back')
+  assert(signals.length === 1, '重复请求不发变化')
+  request('toggle')
+  assert(signals.at(-1).face === 'front' && signals.at(-1).source === 'request', '事件翻面')
+  request('oops')
+  assert(signals.at(-1).code === 'INVALID_FLIP_REQUEST' && face.dataset.face === 'front', '非法事件报错并保留朝向')
+  assert(logs.some(([label,d])=>label==='[wipe-slider]'&&d.code==='MEDIA_LOAD_FAILED'&&d.side==='right')&&
+    logs.some(([label,d])=>label==='[flip-card]'&&d.code==='INVALID_FLIP_REQUEST'), 'Wipe 与翻牌错误默认写浏览器控制台')
+  window.results = { checks, width: innerWidth }
+} catch(error) { window.results = { error: error.stack, checks } }
+</script></body></html>
+

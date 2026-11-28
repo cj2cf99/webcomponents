@@ -1,0 +1,222 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><body><script type="module">
+import '../components/sector-heatmap.js'
+import '../components/valuation-axis.js'
+import { createPhotoUploads } from '../components/photo-upload.js'
+import '../components/txt-upload.js'
+import { createStockObservationRow, installStockObservationStyles } from '../components/stock-observation-row.js'
+const checks = []
+const logs=[]
+const originalLog=console.error.bind(console)
+console.error=(...args)=>{logs.push(args);originalLog(...args)}
+const assert = (ok, label) => { if (!ok) throw Error(label); checks.push(label) }
+const until = async test => {
+  for (let i = 0; i < 180; i++) {
+    if (test()) return true
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  return false
+}
+const get = tag => document.body.appendChild(document.createElement(tag))
+try {
+  const heat = get('sector-heatmap')
+  const sectors = [{id:'a', name:'技术', weight:60, returnPct:1.5}, {id:'b', name:'产业', weight:40, returnPct:0},
+    {id:'c',name:'待更新',weight:null,returnPct:null,status:'missing'}]
+  heat.data = { market:'JP', sectors, periodOptions:[{value:'',label:'最新'},{value:'1',label:'上一期'}], selectedPeriod:'' }
+  assert(heat.shadowRoot.querySelectorAll('.tile').length === 2 && heat.shadowRoot.querySelector('.missing').textContent.includes('N/A'), '权重面积、零回报、缺失')
+  let sector, period, heatError
+  heat.addEventListener('sector-select', e => { sector = e.detail })
+  heat.addEventListener('period-select', e => { period = e.detail })
+  heat.addEventListener('component-error', e => { heatError = e.detail })
+  heat.shadowRoot.querySelector('.tile').click()
+  assert(sector.id === 'a' && sector.market === 'JP', '行业选择事件兼容')
+  sector=undefined
+  heat.shadowRoot.querySelectorAll('.tile')[1].dispatchEvent(new PointerEvent('click',{pointerType:'touch'}))
+  const open=heat.shadowRoot.querySelector('.open-sector')
+  assert(open ? !sector && !open.disabled : sector?.id === 'b', '宽屏触摸直达，窄屏触摸可从详情按钮继续')
+  heat.shadowRoot.querySelector('.date-prev').click()
+  assert(period.value === '1' && period.period === 'daily', '期间选择事件兼容')
+  heat.data = { sectors: [sectors[0], sectors[0]] }
+  assert(heatError.field === 'sectors[1].id' && heat.data.sectors.length === 3, '重复行业 ID 并保留旧数据')
+  const axis = document.createElement('valuation-axis')
+  axis.setAttribute('compact','')
+  axis.setAttribute('tall','')
+  const scenarios = { bear:{lower:10,point:14,upper:20}, base:{lower:18,point:24,upper:30},
+    bull:{lower:28,point:34,upper:40}, extreme_bull:{lower:36,point:42,upper:50} }
+  axis.data={currency:'USD',method:'FCFF DCF',price:12,scenarios}
+  document.body.append(axis)
+  assert(axis.shadowRoot.querySelector('svg') && axis.shadowRoot.textContent.includes('C 12'), '四档、可重叠区间和现价')
+  let axisError
+  axis.addEventListener('component-error', e => { axisError = e.detail })
+  axis.data={scenarios:{base:{lower:10,point:20,upper:12}}}
+  assert(axisError.field === 'scenarios.base.point' && axis.shadowRoot.querySelector('[role=alert]'), '估值无效区间定位')
+  axis.data={scenarios:{base:{point:18}}}
+  assert(axis.shadowRoot.textContent.includes('18') && !axis.shadowRoot.querySelector('[role=alert]'), '旧有点值兼容')
+  const invalidAxis = document.createElement('valuation-axis')
+  invalidAxis.addEventListener('component-error', e => { axisError=e.detail })
+  invalidAxis.setAttribute('data-axis','{invalid')
+  invalidAxis.setAttribute('compact','')
+  document.body.append(invalidAxis)
+  assert(axisError.field === 'data-axis','损坏的估值 JSON 定位')
+  invalidAxis.data={scenarios:{base:9}}
+  assert(axisError.field === 'scenarios.base','情景形状错误的字段定位')
+  invalidAxis.data={scenarios,locale:'de_!'}
+  assert(axisError.field === 'locale','错误数字区域给出诊断')
+  invalidAxis.data={scenarios,price:12,priceNotes:'样例'}
+  assert(invalidAxis.shadowRoot.querySelector('svg')&&!invalidAxis.shadowRoot.querySelector('header'),'坏 JSON 后恢复紧凑模式')
+  installStockObservationStyles()
+  const body = document.body.appendChild(document.createElement('table')).createTBody()
+  const row = createStockObservationRow({id:'US:DEMO',code:'DEMO',name:'测试',model:'DCF',holdingStatus:'观察',
+    quote:{price:12,currency:'USD',asOf:'2026-11-28T01:00:00Z',returns:{day:0,week:4,ytd:-5}},deviation:{base:-50},
+    marginLabel:'查看美股整体融资余额'}, {chart:axis})
+  let detail, margin
+  body.addEventListener('stock-detail-request', e => { detail=e.detail.id })
+  body.addEventListener('stock-margin-request', e => { margin=e.detail.id })
+  body.append(row)
+  row.querySelector('.name').click(); row.querySelector('.margin-open').click()
+  assert(row.cells.length === 7 && row.cells[1].contains(axis) && detail === 'US:DEMO' && margin === detail, '股票行七列、独立估值图、宿主事件')
+  assert(row.textContent.includes('0.00%') && row.textContent.includes('—') && row.cells[2].title.includes('JST') &&
+    getComputedStyle(row.cells[4].firstElementChild).color==='rgb(32, 118, 98)', '零值、缺失、东京时间及独立估值偏离色')
+  for (const [id, quote] of [['before',{}],['bad',{price:'12',returns:{ytd:Infinity}}],['after',{}]]) {
+    body.append(createStockObservationRow({id,code:id,name:id,quote:{...quote,stale:true}}))
+  }
+  const badRow=body.querySelector('[data-security-id=bad]')
+  const badLogs=logs.filter(([,detail])=>detail?.id==='bad')
+  assert(body.rows.length===4 && badRow.querySelector('.price').textContent==='—' &&
+    badRow.querySelector('.chg3.quote-stale [aria-label^="年初至今（YTD）"]').title.endsWith('暂无数据') &&
+    badLogs.length===2 && badLogs.every(([,detail])=>detail.code==='INVALID_STOCK_ROW'), '股票异常数值降级、逐字段定位、后续行继续')
+  try { createStockObservationRow({code:'N',name:'N'});throw Error('应拒绝缺少 id') }
+  catch(error) { assert(error.code==='INVALID_STOCK_ROW'&&error.field==='id','股票必填项仍抛错') }
+  const repeated=document.createElement('valuation-axis')
+  let axisEvents=0
+  repeated.addEventListener('component-error',()=>{axisEvents++})
+  repeated.data={title:'去重估值',price:NaN}
+  document.body.append(repeated)
+  for(const width of [310,320,330]){
+    repeated.style.width=width+'px'
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  }
+  assert(axisEvents===1&&logs.filter(([,detail])=>detail?.title==='去重估值').length===1,'估值错误挂载和三次尺寸变化只通知一次')
+  repeated.data={title:'去重估值',price:NaN}
+  assert(axisEvents===2&&logs.filter(([,detail])=>detail?.title==='去重估值').length===2,'估值重新赋值可再次诊断')
+  const unconfiguredPhoto=get('photo-upload'),unconfiguredTxt=get('txt-upload')
+  assert(unconfiguredPhoto.querySelector('.choose').disabled&&unconfiguredTxt.querySelector('input').disabled,'上传控件未配置时禁用')
+  const hostStyles=document.createElement('style')
+  hostStyles.textContent='.host-hidden { display:none }'
+  document.head.append(hostStyles)
+  for(const tag of ['photo-upload','txt-upload']){
+    const element=get(tag)
+    assert(getComputedStyle(element).display==='block',tag+' 默认块级')
+    element.hidden=true
+    assert(getComputedStyle(element).display==='none',tag+' 尊重 hidden')
+    element.hidden=false
+    element.classList.add('host-hidden')
+    assert(getComputedStyle(element).display==='none',tag+' 尊重宿主隐藏类')
+    const grid=document.createElement(tag)
+    grid.style.display='grid'
+    document.body.append(grid)
+    assert(getComputedStyle(grid).display==='grid',tag+' 保留宿主预设的行内布局')
+  }
+  assert(document.querySelectorAll('style[data-photo-upload-display]').length===1&&
+    document.querySelectorAll('style[data-txt-upload-display]').length===1,'上传控件样式各插入一次')
+  const preview=get('photo-upload')
+  let previewEvents=0
+  preview.addEventListener('component-error',()=>{previewEvents++})
+  preview.configure({endpoint:'/photo',images:['bad-preview','remove-me'],previewUrl:ref=>{
+    if(ref==='bad-preview')throw new TypeError('无预览')
+    return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+  }})
+  preview.querySelectorAll('.rm')[1].click()
+  assert(previewEvents===1&&logs.filter(([,detail])=>detail?.code==='PHOTO_PREVIEW_FAILED').length===1,'同一图片引用预览失败只通知一次')
+  const photo = get('photo-upload')
+  let photoError, photoRefs
+  photo.addEventListener('component-error', e=>photoError=e.detail)
+  photo.addEventListener('photo-change', e=>photoRefs=e.detail.images)
+  photo.configure({endpoint:'/photo',images:[],previewUrl:()=> 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='})
+  const photoFile = name => new File(['image'],name,{type:'image/png'})
+  photo.addFiles([photoFile('good.png'),photoFile('reject.png')])
+  assert(await until(()=>photoError?.code==='PHOTO_UPLOAD_FAILED') && photoError.status===413 &&
+    photoError.fileName==='reject.png' && photoError.attempts===3 && photoRefs.length===1, '图片队列、重试及 HTTP 错误定位')
+  assert(photo.paste({files:[photoFile('pasted.png')]}) && await until(()=>photo.images.length===2), '图片剪贴板接入')
+  photo.querySelector('.photos .rm').click()
+  assert(photo.images.length===1, '图片移除只改引用')
+  photo.addFiles([photoFile('proxy.png')])
+  assert(await until(()=>photoError?.fileName==='proxy.png')&&photoError.status===502,'非 JSON 的图片上传错误保留 HTTP 状态')
+  let uploadTarget, entries
+  const queue=createPhotoUploads({photoCount:()=>0,onPhoto:()=>{},onChange:items=>{entries=items},
+    fetchImage:()=>Promise.reject(Object.assign(new Error('图片网址读取失败'),{status:404})),
+    createRequest:()=>({upload:{},open:(method,url)=>{uploadTarget=url},setRequestHeader:()=>{},send(){}})})
+  queue.start([{url:'https://example.invalid/image.png',name:'坏链接'}])
+  assert(await until(()=>entries[0]?.done)&&entries[0].status===404,'直链读取错误保留 HTTP 状态')
+  queue.start([photoFile('compat.png')])
+  assert(uploadTarget==='/api/records/photos','旧宿主上传队列的默认地址兼容')
+  let deadline, recovered=false, attempts=0
+  const timeoutQueue=createPhotoUploads({photoCount:()=>0,onPhoto:()=>{},
+    onChange:items=>{if(items[0]?.done&&!recovered){recovered=true;timeoutQueue.start([photoFile('later.png')]);}},
+    schedule:(callback,ms)=>{if(ms===20000)deadline=callback},cancel:()=>{},
+    createRequest:()=>({upload:{},open(){},setRequestHeader(){},abort(){},send(){attempts++}})})
+  const expiredNames=['old.png','queued-1.png','queued-2.png']
+  timeoutQueue.start(expiredNames.map(photoFile))
+  deadline()
+  assert(recovered&&attempts===2&&timeoutQueue.pending()===1,'超时回调中加入的下一批可继续上传')
+  const expiredLogs=logs.filter(([,detail])=>expiredNames.includes(detail?.fileName)).map(([,detail])=>detail)
+  assert(expiredLogs.length===3&&expiredLogs.every((detail,index)=>detail.fileName===expiredNames[index]&&
+    detail.code==='PHOTO_UPLOAD_FAILED'&&detail.attempts===Number(index===0)&&detail.message==='传输超时'),
+    '正在传输和未开始的三张图片超时均为上传失败')
+  const directQueue=createPhotoUploads({
+    photoCount:()=>19,onPhoto:()=>{},onChange:()=>{},schedule:()=>0,cancel:()=>{},
+    createRequest:()=>({
+      upload:{},open(){},setRequestHeader(){},status:413,responseText:'{}',send(){this.onload()},
+    }),
+  })
+  directQueue.start([photoFile('node-style.png'),photoFile('over-limit.png')])
+  const finalLogs=logs.filter(([,detail])=>['node-style.png','over-limit.png'].includes(detail?.fileName)).map(([,detail])=>detail)
+  assert(finalLogs.length===2&&finalLogs.some(detail=>detail.status===413&&detail.attempts===3)&&
+    finalLogs.some(detail=>detail.code==='PHOTO_LIMIT'&&detail.attempts===0),'直接调用队列每个最终失败只记一次')
+  let addedDuringNotification=false
+  const reentrantQueue=createPhotoUploads({
+    photoCount:()=>0,onPhoto:()=>{},schedule:()=>0,cancel:()=>{},
+    onChange:()=>{
+      if(addedDuringNotification)return
+      addedDuringNotification=true
+      reentrantQueue.start([photoFile('nested.png')])
+    },
+    createRequest:()=>({
+      upload:{},open(){},setRequestHeader(){},status:413,responseText:'{}',send(){this.onload()},
+    }),
+  })
+  reentrantQueue.start([photoFile('first.png')])
+  assert(['first.png','nested.png'].every(name=>logs.filter(([,detail])=>detail?.fileName===name&&
+    detail.code==='PHOTO_UPLOAD_FAILED').length===1),'队列通知时追加图片仍只记录一次终态失败')
+  const detachedPhoto=document.createElement('photo-upload')
+  detachedPhoto.configure({endpoint:'/photo',images:['data:,preview']})
+  document.body.append(detachedPhoto)
+  assert(detachedPhoto.querySelectorAll('.row').length===1&&!detachedPhoto.querySelector('.choose').disabled,
+    '图片控件可在挂载前配置且只创建一次 DOM')
+  const txt = document.createElement('txt-upload')
+  txt.configure({endpoint:id=>'/txt/'+id})
+  document.body.append(txt)
+  assert(txt.querySelector('label').control===txt.querySelector('input')&&
+    txt.querySelector('input').id!==unconfiguredTxt.querySelector('input').id,'TXT 挂载前配置及多实例标签关联')
+  assert(await txt.uploadSelected('record-1')===null, '未选 TXT 不发上传')
+  const input=txt.querySelector('input')
+  const select = file => { const transfer = new DataTransfer(); transfer.items.add(file); input.files=transfer.files; input.dispatchEvent(new Event('change')) }
+  select(new File(['文本'],'note.txt',{type:'text/plain'}))
+  try { await txt.uploadSelected('record-1'); throw Error('应返回错误') }
+  catch(error) { assert(error.code==='TXT_UPLOAD_FAILED' && error.status===503 && error.fileName==='note.txt','TXT 服务器错误定位') }
+  const uploaded=await txt.uploadSelected('record-1')
+  const requests=await (await fetch('/requests')).json()
+  assert(uploaded.id==='attachment' && requests.txt.length===2 &&
+    requests.txt[0]===requests.txt[1] && await txt.uploadSelected('record-1')===uploaded, 'TXT 同提交编号重试及成功去重')
+  select(new File(['换一份'],'note.txt',{type:'text/plain'}))
+  assert((await txt.uploadSelected('record-1')).id==='attachment'&&
+    (await (await fetch('/requests')).json()).txt[2]!==requests.txt[0],'重选同名 TXT 使用新提交编号')
+  try { createStockObservationRow({}); throw Error('个股行本应拒绝') }
+  catch(error){ if(error.code!=='INVALID_STOCK_ROW')throw error }
+  const codes={ 'sector-heatmap':'INVALID_HEATMAP_DATA','valuation-axis':'INVALID_VALUATION_DATA','stock-observation-row':'INVALID_STOCK_ROW',
+    'photo-upload':'PHOTO_UPLOAD_FAILED','txt-upload':'TXT_UPLOAD_FAILED' }
+  assert(Object.entries(codes).every(([name,code])=>logs.some(([label,d])=>label==='['+name+']'&&d.code===code&&typeof d.message==='string')),
+    '五个抽取组件在无额外日志监听器时默认给出调试错误对象')
+  window.results={checks,width:innerWidth}
+} catch(error) { window.results={error:error.stack,checks} }
+</script></body></html>
+

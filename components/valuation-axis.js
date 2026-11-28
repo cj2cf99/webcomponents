@@ -15,7 +15,7 @@ const rowTip=(b,d,nf)=>{const complete=finite(b.lower)&&finite(b.upper)&&finite(
 const priceTip=(d,nf)=>['现价 C',`${nf.format(d.price)} ${d.currency??''}`,...(d.priceAsOf?[`行情 ${displayJst(d.priceAsOf)}`]:[]),...[d.priceNotes??[]].flat()];
 const refTip=(r,nf)=>[r.label??'参照区间',`价格 ${nf.format(r.lower)} – ${nf.format(r.upper)}`,...[r.detail??[]].flat()];
 class ValuationAxis extends HTMLElement {
-  #data=null;#observer;
+  #data=null;#observer;#error;#errorDispatched=false;#assigned=false;
   // compact: short rows with point values in the label column; ranges move to hover titles.
   compact=false;
   // Reference bands (historical PE bands) are opt-in per page: set the reference-bands attribute or
@@ -33,24 +33,38 @@ class ValuationAxis extends HTMLElement {
       const next=this.clientWidth;
       if(next===width)return;
       width=next;
-      if(this.#data!=null)this.render();
+      if(this.#data!=null&&!this.#error)this.render();
     });
     this.#observer.observe(this);
-    if(this.#data==null&&this.hasAttribute('data-axis')){
+    if(this.#data==null&&!this.#assigned&&!this.#error&&this.hasAttribute('data-axis')){
       try{this.#data=JSON.parse(this.dataset.axis);}
       catch{this.#dataError('data-axis','估值数据 JSON 格式无效');return;}
     }
     this.render();
   }
   disconnectedCallback(){this.#observer?.disconnect();}
-  set data(value){this.#data=value;this.render();}get data(){return this.#data;}
+  set data(value){
+    this.#assigned=true;
+    this.#data=value;
+    this.#error=undefined;
+    this.#errorDispatched=false;
+    this.render();
+  }
+  get data(){return this.#data;}
+  #dispatchError(){
+    if(!this.isConnected||this.#errorDispatched)return;
+    this.#errorDispatched=true;
+    this.dispatchEvent(new CustomEvent("component-error",{bubbles:true,composed:true,detail:this.#error}));
+  }
   #dataError(field,message){
     this.shadowRoot.innerHTML="<style>"+base+"</style><p role=alert class=error></p>";
     this.shadowRoot.querySelector("p").textContent=message;
-    const detail={code:"INVALID_VALUATION_DATA",component:"valuation-axis",operation:"render",field,message};
-    if(this.isConnected)this.dispatchEvent(new CustomEvent("component-error",{bubbles:true,composed:true,detail}));
+    this.#error={code:"INVALID_VALUATION_DATA",component:this.localName,operation:"render",field,message,title:this.#data?.title};
+    console.error('['+this.localName+']',this.#error);
+    this.#dispatchError();
   }
   render(){
+    if(this.#error){this.#dispatchError();return;}
     const d=this.#data;if(d!=null&&(typeof d!=='object'||Array.isArray(d))){this.#dataError('data','估值数据须为对象');return;}if(!d){this.shadowRoot.innerHTML=`<style>${base}</style><p class="muted">暂无估值数据</p>`;return;}
     if(d.scenarios!=null&&(typeof d.scenarios!=='object'||Array.isArray(d.scenarios))){
       this.#dataError('scenarios','四情景须为按情景名称索引的对象');return;

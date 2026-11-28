@@ -1,7 +1,10 @@
 const tag = 'txt-upload'
+let inputNumber = 0
 
 function failure(code, message, details = {}) {
-  return Object.assign(new Error(message), { code, component: tag, operation: 'uploadSelected', ...details })
+  const detail = { code, component: tag, operation: 'uploadSelected', ...details }
+  console.error('[txt-upload]', { ...detail, message })
+  return Object.assign(new Error(message), detail)
 }
 
 class TxtUpload extends HTMLElement {
@@ -9,11 +12,29 @@ class TxtUpload extends HTMLElement {
   #attempt
   #busy = false
 
-  constructor() {
-    super()
-    const root = this.attachShadow({ mode: 'open' })
-    root.innerHTML = '<style>:host{display:block}label{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}input{max-width:100%;font:inherit}small{display:block;color:var(--txt-status,#665e75)}small:empty{display:none}</style><label>附加 TXT <input type="file" accept=".txt"></label><small role="status"></small>'
-    root.querySelector('input').addEventListener('change', event => {
+  #input
+  #statusLine
+
+  connectedCallback() {
+    const doc = this.ownerDocument
+    if (!doc.querySelector('style[data-txt-upload-display]')) {
+      const style = doc.createElement('style')
+      style.dataset.txtUploadDisplay = ''
+      style.textContent = ':where(txt-upload:not([hidden])){display:block}'
+      const head = doc.head ?? doc.documentElement
+      head.prepend(style)
+    }
+    this.#initialize()
+  }
+
+  #initialize() {
+    if (this.#input) return
+    const id = 'txt-upload-file-' + ++inputNumber
+    this.innerHTML = '<div class="row"><label class="lbl" for="' + id + '">附加 TXT</label>' +
+      '<input id="' + id + '" type="file" accept=".txt" disabled></div><small role="status" hidden></small>'
+    this.#input = this.querySelector('input')
+    this.#statusLine = this.querySelector('small')
+    this.#input.addEventListener('change', event => {
       this.#attempt = undefined
       this.#status('')
       this.dispatchEvent(new CustomEvent('txt-selection-change', {
@@ -28,18 +49,22 @@ class TxtUpload extends HTMLElement {
       field: 'endpoint', operation: 'configure',
     })
     if (this.#busy) throw failure('UPLOAD_IN_PROGRESS', '请等本次 TXT 上传结束后再修改配置', { operation: 'configure' })
+    this.#initialize()
     this.#endpoint = endpoint
+    this.#input.disabled = false
   }
 
   reset() {
     if (this.#busy) throw failure('UPLOAD_IN_PROGRESS', '请等本次 TXT 上传结束后再清空', { operation: 'reset' })
     this.#attempt = undefined
-    this.shadowRoot.querySelector('input').value = ''
+    this.#initialize()
+    this.#input.value = ''
     this.#status('')
   }
 
   async uploadSelected(recordId) {
-    const input = this.shadowRoot.querySelector('input')
+    this.#initialize()
+    const input = this.#input
     const file = input.files[0]
     if (!file) return null
     const fileName = file.name
@@ -100,11 +125,14 @@ class TxtUpload extends HTMLElement {
       throw error
     } finally {
       this.#busy = false
-      input.disabled = false
+      input.disabled = !this.#endpoint
     }
   }
 
-  #status(message) { this.shadowRoot.querySelector('small').textContent = message }
+  #status(message) {
+    this.#statusLine.textContent = message
+    this.#statusLine.hidden = !message
+  }
 }
 
 if (!customElements.get(tag)) customElements.define(tag, TxtUpload)

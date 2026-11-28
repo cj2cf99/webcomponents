@@ -1,4 +1,12 @@
-// One serial upload queue and deadline, including later selections.
+const photoTag = 'photo-upload'
+
+function uploadFailure(item) {
+ return {code:item.limit?'PHOTO_LIMIT':'PHOTO_UPLOAD_FAILED',component:photoTag,operation:'upload',
+  fileName:item.uploadedName||item.file.name||'图片',status:item.status,stage:item.stage??'queue',
+  attempts:item.attempts,message:item.error};
+}
+
+// 每批图片共用一个串行队列和截止时间。
 export function clipboardPhotos(data){
  const files=data?.files?.length?Array.from(data.files):Array.from(data?.items||[]).filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean);
  const types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif'};
@@ -33,7 +41,8 @@ export function createPhotoUploads({onChange,onPhoto,photoCount,createRequest=()
   item.request=null;item.controller=null;
   if(error&&!expiring&&item.attempts<3){item.error=error;item.started=false;item.stage='retry-wait';item.progress=0;item.order=++order;notify();pump();return;}
   item.done=true;item.error=error;item.status=status;item.progress=error?item.progress:100;
-  if(!error)onPhoto(url);
+  if(error)console.error('[photo-upload]',uploadFailure(item));
+  else onPhoto(url);
   if(!pending()&&deadline!==null){cancel(deadline);deadline=null;}
   notify();
   schedule(()=>{entries.splice(entries.indexOf(item),1);notify();},3000);
@@ -52,11 +61,17 @@ export function createPhotoUploads({onChange,onPhoto,photoCount,createRequest=()
  function start(files){
   // Reserve slots before sending any request so concurrent selections cannot exceed 20.
   const available=Math.max(0,20-photoCount()-pending());
-  const added=Array.from(files).map((file,index)=>({file,progress:0,attempts:0,order:++order,started:false,done:index>=available,error:index>=available?'最多 20 张照片':''}));
+  const added=Array.from(files,(file,index)=>{
+   const limit=index>=available;
+   return {file,progress:0,attempts:0,order:++order,started:false,limit,done:limit,error:limit?'最多 20 张照片':''};
+  });
   entries.push(...added);
   if(pending()&&deadline===null)deadline=schedule(expire,20000);
   notify();
-  for(const item of added)if(item.done)schedule(()=>{entries.splice(entries.indexOf(item),1);notify();},3000);
+  for(const item of added)if(item.limit){
+   console.error('[photo-upload]',uploadFailure(item));
+   schedule(()=>{entries.splice(entries.indexOf(item),1);notify();},3000);
+  }
   pump();
  }
  function pump(){
@@ -98,126 +113,157 @@ export function createPhotoUploads({onChange,onPhoto,photoCount,createRequest=()
  return {start,pending};
 }
 
-const photoTag = 'photo-upload'
 function photoError(code, operation, message, details = {}) {
- return Object.assign(new Error(message), {code, component:photoTag, operation, ...details});
+ const detail={code,component:photoTag,operation,...details};
+ console.error('[photo-upload]',{...detail,message});
+ return Object.assign(new Error(message),detail);
 }
 
-class PhotoUpload extends HTMLElement {
- #queue;
- #configuration;
- #images=[];
- #previewUrl=value=>value;
- #reported=new WeakSet();
+if (typeof HTMLElement !== 'undefined' && !customElements.get(photoTag)) {
+ class PhotoUpload extends HTMLElement {
+  #queue;
+  #configuration;
+  #images=[];
+  #previewUrl=value=>value;
+  #reported=new WeakSet();
 
- constructor(){
-  super();
-  const root=this.attachShadow({mode:'open'});
-  root.innerHTML=' <style>:host{display:block;color:inherit}fieldset{border:0;padding:0;margin:0}label,.controls{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}button,input{font:inherit}input[type=url]{width:min(100%,22rem);min-width:0}ul{list-style:none;padding:0;margin:.5rem 0;display:flex;gap:5px;flex-wrap:wrap}li{font-size:.82rem}img{width:64px;height:48px;object-fit:cover;border-radius:5px;vertical-align:middle}progress{width:4rem;margin-left:5px}.error{color:var(--photo-error,#a3293e)}</style>'+
-   '<fieldset disabled><div class="controls"><button type="button" class="choose">上传图片</button><input class="files" type="file" accept="image/*" multiple hidden><label>HTTPS 图片网址 <input class="url" type="url" placeholder="回车获取"></label></div><ul class="photos"></ul><ul class="queue" aria-live="polite"></ul></fieldset>';
-  const files=root.querySelector('.files'),url=root.querySelector('.url');
-  root.querySelector('.choose').onclick=()=>files.click();
-  files.onchange=()=>{this.addFiles(files.files);files.value='';};
-  url.onkeydown=event=>{
-   if(event.key!=='Enter')return;
-   event.preventDefault();
-   if(url.value.trim()){this.addUrl(url.value.trim());url.value='';}
-  };
-  root.addEventListener('paste',event=>{
-   if(this.paste(event.clipboardData))event.preventDefault();
-  });
- }
+  #controls;
+  #previewFailures=new Set();
 
- configure(options){
-  if(this.pending)throw photoError('UPLOAD_IN_PROGRESS','configure','请等图片传输结束后再修改配置');
-  const {endpoint, images=[], previewUrl=value=>value}=options??{};
-  let url;
-  try{if(typeof endpoint==='string'&&endpoint.trim())url=new URL(endpoint,document.baseURI);}
-  catch{}
-  if(!url||url.origin!==location.origin||!['http:','https:'].includes(url.protocol)||url.username||url.password)
-   throw photoError('INVALID_CONFIG','configure','endpoint 必须是同源上传地址',{field:'endpoint'});
-  if(!Array.isArray(images)||images.length>20||images.some(item=>typeof item!=='string'))
-   throw photoError('INVALID_CONFIG','configure','images 须为最多 20 条图片引用',{field:'images'});
-  if(typeof previewUrl!=='function')throw photoError('INVALID_CONFIG','configure','previewUrl 必须是函数',{field:'previewUrl'});
-  this.#images=[...images];
-  this.#previewUrl=previewUrl;
-  this.#reported=new WeakSet();
-  const configuration=this.#configuration=Symbol();
-  this.#queue=createPhotoUploads({
-   endpoint:url.href,photoCount:()=>this.#images.length,
-   onPhoto:url=>{this.#images.push(url);this.#renderPhotos();this.#announce();},
-   onChange:(items,pending)=>{
-    if(this.#configuration!==configuration)return;
-    this.#renderQueue(items);this.#emit('photo-queue-change',{pending});
-   },
-  });
-  this.shadowRoot.querySelector('fieldset').disabled=false;
-  this.#renderPhotos();
-  this.#renderQueue([]);
-  this.#emit('photo-queue-change',{pending:0});
- }
-
- get pending(){return this.#queue?.pending()??0;}
- get images(){return [...this.#images];}
- addFiles(files){
-  if(!this.#queue)throw photoError('NOT_CONFIGURED','addFiles','请先配置图片上传入口');
-  this.#queue.start(files);
- }
- addUrl(url){
-  if(!this.#queue)throw photoError('NOT_CONFIGURED','addUrl','请先配置图片上传入口');
-  this.#queue.start([{url,name:'网址图片'}]);
- }
- paste(data){
-  const files=clipboardPhotos(data);
-  if(!files.length||!this.#queue)return false;
-  this.addFiles(files);
-  return true;
- }
-
- #announce(){this.#emit('photo-change',{images:this.images});}
- #emit(type,detail){this.dispatchEvent(new CustomEvent(type,{detail,bubbles:true,composed:true}));}
- #renderPhotos(){
-  const list=this.shadowRoot.querySelector('.photos');
-  list.replaceChildren(...this.#images.map((url,index)=>{
-   const row=document.createElement('li'),image=document.createElement('img'),button=document.createElement('button');
-   image.alt='图片 '+(index+1);
-   try{image.src=this.#previewUrl(url);}
-   catch(error){
-    this.#emit('component-error',{code:'PHOTO_PREVIEW_FAILED',component:photoTag,operation:'preview',index,
-     cause:error.name,message:'第 '+(index+1)+' 张图片的预览地址生成失败'});
+  connectedCallback(){
+   const doc=this.ownerDocument;
+   if(!doc.querySelector('style[data-photo-upload-display]')){
+    const style=doc.createElement('style');
+    style.dataset.photoUploadDisplay='';
+    style.textContent=':where(photo-upload:not([hidden])){display:block}';
+    (doc.head??doc.documentElement).prepend(style);
    }
-   button.type='button';
-   button.textContent='×';
-   button.setAttribute('aria-label','移除图片 '+(index+1));
-   button.onclick=()=>{this.#images.splice(index,1);this.#renderPhotos();this.#announce();};
-   row.append(image,button);
-   return row;
-  }));
- }
- #renderQueue(items){
-  const list=this.shadowRoot.querySelector('.queue');
-  list.replaceChildren(...items.map(item=>{
-   const row=document.createElement('li');
-   const name=item.uploadedName||item.file.name||'图片';
-   row.textContent=name+' · '+(item.done ? item.error||'传输完成' : ({fetching:'获取中','retry-wait':'重试中'})[item.stage]||'传输中');
-   if(!item.done){
-    const bar=document.createElement('progress');
-    bar.max=100;
-    if(item.progress!=null)bar.value=item.progress;
-    row.append(bar);
-   }
-   if(item.done&&item.error){
-    row.className='error';
-    if(!this.#reported.has(item)){
-     this.#reported.add(item);
-     const code=item.attempts===0&&item.error.startsWith('最多')?'PHOTO_LIMIT':'PHOTO_UPLOAD_FAILED';
-     this.#emit('component-error',{code,component:photoTag,operation:'upload',fileName:name,status:item.status,
-      stage:item.stage??'queue',attempts:item.attempts,message:item.error});
+   this.#initialize();
+  }
+
+  #initialize(){
+   if(this.#controls)return;
+   this.innerHTML='<div class="photos"></div><div class="row"><button type="button" class="choose" disabled>上传图片</button>'+
+    '<input class="files" type="file" accept="image/*" multiple hidden disabled>'+
+    '<span class="lbl">或 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴</span>'+
+    '<input class="grow url" placeholder="HTTPS 图片网址，回车获取" aria-label="图片网址" disabled></div>'+
+    '<div class="queue" aria-live="polite"></div>';
+   const choose=this.querySelector('.choose'),files=this.querySelector('.files'),url=this.querySelector('.url');
+   this.#controls=[choose,files,url];
+   choose.onclick=()=>files.click();
+   files.onchange=()=>{this.addFiles(files.files);files.value='';};
+   url.onkeydown=event=>{
+    if(event.key!=='Enter')return;
+    event.preventDefault();
+    if(url.value.trim()){this.addUrl(url.value.trim());url.value='';}
+   };
+   this.addEventListener('paste',event=>{
+    if(!event.defaultPrevented&&this.paste(event.clipboardData))event.preventDefault();
+   });
+  }
+
+  configure(options){
+   if(this.pending)throw photoError('UPLOAD_IN_PROGRESS','configure','请等图片传输结束后再修改配置');
+   const {endpoint, images=[], previewUrl=value=>value}=options??{};
+   let url;
+   try{if(typeof endpoint==='string'&&endpoint.trim())url=new URL(endpoint,document.baseURI);}
+   catch{}
+   if(!url||url.origin!==location.origin||!['http:','https:'].includes(url.protocol)||url.username||url.password)
+    throw photoError('INVALID_CONFIG','configure','endpoint 必须是同源上传地址',{field:'endpoint'});
+   if(!Array.isArray(images)||images.length>20||images.some(item=>typeof item!=='string'))
+    throw photoError('INVALID_CONFIG','configure','images 须为最多 20 条图片引用',{field:'images'});
+   if(typeof previewUrl!=='function')throw photoError('INVALID_CONFIG','configure','previewUrl 必须是函数',{field:'previewUrl'});
+   this.#initialize();
+   this.#images=[...images];
+   this.#previewUrl=previewUrl;
+   this.#previewFailures.clear();
+   const configuration=this.#configuration=Symbol();
+   this.#queue=createPhotoUploads({
+    endpoint:url.href,photoCount:()=>this.#images.length,
+    onPhoto:url=>{this.#images.push(url);this.#renderPhotos();this.#announce();},
+    onChange:(items,pending)=>{
+     if(this.#configuration!==configuration)return;
+     this.#renderQueue(items);this.#emit('photo-queue-change',{pending});
+    },
+   });
+   for(const control of this.#controls)control.disabled=false;
+   this.#renderPhotos();
+   this.#renderQueue([]);
+   this.#emit('photo-queue-change',{pending:0});
+  }
+
+  get pending(){return this.#queue?.pending()??0;}
+  get images(){return [...this.#images];}
+  addFiles(files){
+   if(!this.#queue)throw photoError('NOT_CONFIGURED','addFiles','请先配置图片上传入口');
+   this.#queue.start(files);
+  }
+  addUrl(url){
+   if(!this.#queue)throw photoError('NOT_CONFIGURED','addUrl','请先配置图片上传入口');
+   this.#queue.start([{url,name:'网址图片'}]);
+  }
+  paste(data){
+   const files=clipboardPhotos(data);
+   if(!files.length||!this.#queue||this.closest('[inert]'))return false;
+   this.addFiles(files);
+   return true;
+  }
+
+  #announce(){this.#emit('photo-change',{images:this.images});}
+  #emit(type,detail){
+   this.dispatchEvent(new CustomEvent(type,{detail,bubbles:true,composed:true}));
+  }
+  #renderPhotos(){
+   const list=this.querySelector('.photos');
+   list.replaceChildren(...this.#images.map((url,index)=>{
+    const row=document.createElement('span'),image=document.createElement('img'),button=document.createElement('a');
+    row.className='ph';
+    image.alt='图片 '+(index+1);
+    try{image.src=this.#previewUrl(url);}
+    catch(error){
+     if(!this.#previewFailures.has(url)){
+      this.#previewFailures.add(url);
+      const detail={code:'PHOTO_PREVIEW_FAILED',component:photoTag,operation:'preview',index,
+       cause:error.name,message:'第 '+(index+1)+' 张图片的预览地址生成失败'};
+      console.error('[photo-upload]',detail);
+      this.#emit('component-error',detail);
+     }
     }
-   }
-   return row;
-  }));
+    button.href='#';
+    button.className='rm';
+    button.textContent='×';
+    button.setAttribute('aria-label','移除图片 '+(index+1));
+    button.onclick=event=>{
+     event.preventDefault();
+     this.#images.splice(index,1);
+     this.#renderPhotos();
+     this.#announce();
+    };
+    row.append(image,button);
+    return row;
+   }));
+  }
+  #renderQueue(items){
+   const list=this.querySelector('.queue');
+   list.replaceChildren(...items.map(item=>{
+    const row=document.createElement('div');
+    row.className=item.done?(item.error?'qi bad':'qi ok'):'qi';
+    const name=document.createElement('span'),status=document.createElement('span');
+    const bar=document.createElement('span'),fill=document.createElement('i');
+    name.textContent=item.uploadedName||item.file.name||'图片';
+    status.textContent=item.done ? item.error||'传输完成' : ({fetching:'获取中','retry-wait':'重试中'})[item.stage]||'传输中';
+    bar.className='bar';
+    fill.style.width=(item.progress??0)+'%';
+    bar.append(fill);
+    row.append(name,status,bar);
+    if(item.done&&item.error&&!this.#reported.has(item)){
+     this.#reported.add(item);
+     this.#emit('component-error',uploadFailure(item));
+    }
+    return row;
+   }));
+  }
  }
-}
 
-if (!customElements.get(photoTag)) customElements.define(photoTag,PhotoUpload);
+ customElements.define(photoTag,PhotoUpload);
+}

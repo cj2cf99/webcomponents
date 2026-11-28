@@ -4,12 +4,13 @@
 
 默认以浏览器模块导入。调用前先加载对应文件。新组件通过 `element.configure(options)` 配置。无效参数抛出附带 `code`、`component`、`operation`、`field` 的 Error。异步可恢复错误通过 `component-error` 发出，`detail` 包含稳定错误码、可读原因和可定位字段。TXT 上传由宿主调用异步方法并接收异常。
 
+组件错误默认用 `console.error('[组件名]', detail)` 输出到浏览器控制台，无需添加监听器。可按组件名筛选，或展开对象查看 `code`、`operation`、`message`，以及可用的字段、媒体侧、HTTP 状态等定位信息。
+
 ## Wipe 对比滑块
 
 ```js
 import './components/wipe-slider.js'
 const wipe = document.createElement('wipe-slider')
-wipe.addEventListener('component-error', ({detail}) => console.error(detail))
 wipe.configure({
   left: {type: 'image', src: '/media/before.jpg', alt: '改造前'},
   right: {type: 'video', src: '/media/after.mp4', poster: '/media/after.jpg'},
@@ -38,15 +39,19 @@ card.dispatchEvent(new CustomEvent('flip-card-request', {detail: {face: 'back'}}
 
 ## 板块热力图
 
-导入 `sector-heatmap.js`，继续使用 `<sector-heatmap>` 和 `.data`。也可调用 `configure(data)` 获得同步校验错误。传入 `{period, sectors}`。周期接受 `daily`、`weekly`、`monthly`。每项包含唯一 `id`、`name`、可选 `weight`、`returnPct`、`status` 与 `missingReason`。保留既有 `title`、`market`、`height`、`listMode`、日期/期权重说明字段及 `periodOptions`、`selectedPeriod`。缺涨跌幅时显示 N/A，零值按实际展示。既有宿主可继续监听 `sector-select` 和 `period-select`。宿主负责取数、路由和行情报告口径。
+导入 `sector-heatmap.js`，继续使用 `<sector-heatmap>` 和 `.data`。也可调用 `configure(data)` 获得同步校验错误。传入 `{period, sectors}`。周期接受 `daily`、`weekly`、`monthly`。每项包含唯一 `id`、`name`、可选 `weight`、`returnPct`、`status` 与 `missingReason`。保留既有 `title`、`market`、`height`、`listMode`、日期/期权重说明字段及 `periodOptions`、`selectedPeriod`。缺涨跌幅时显示 N/A，零值按实际展示。既有宿主可继续监听 `sector-select` 和 `period-select`。宿主负责取数、路由和行情报告口径。热力图错误附 `period` 与 `market`。
 
 ## 图片上传
 
-导入 `photo-upload.js`，使用 `<photo-upload>` 和 `configure({endpoint, images, previewUrl})`。`endpoint` 为同源地址，`images` 是已有图片引用数组，`previewUrl` 把引用转成宿主可访问的预览地址。宿主可调用 `addFiles(files)`、`addUrl(url)` 或 `paste(clipboardData)`。组件提供图片文件、HTTPS 直链和聚焦区域内粘贴，宿主可用 `paste` 接回原来的页面级粘贴。
+导入 `photo-upload.js`，使用 `<photo-upload>` 和 `configure({endpoint, images, previewUrl})`。`endpoint` 为同源地址，`images` 是已有图片引用数组，`previewUrl` 把引用转成宿主可访问的预览地址。宿主可调用 `addFiles(files)`、`addUrl(url)` 或 `paste(clipboardData)`。组件提供图片文件、HTTPS 直链和聚焦区域内粘贴。宿主页面级 `paste` 监听须先检查 `event.defaultPrevented`，再调用 `paste`，避免重复上传。
 
-传输沿用串行队列、最多 20 张、每批 20 秒和既有三次尝试机制。XHR 发送文件原始内容，设置 `Content-Type` 与 `X-Photo-Name`，服务返回 `{url, name?}`。监听 `photo-change` 读取 `detail.images`，监听 `photo-queue-change` 读取 `detail.pending`。删除预览只从数组移除引用。失败事件包含文件名、步骤、尝试次数、可用的 HTTP 状态及原因。队列模块仍导出 `createPhotoUploads`、`clipboardPhotos` 和 `fetchPhotoURL`。旧宿主直接调用 `createPhotoUploads` 时可继续沿用 `/api/records/photos` 默认地址。
+图片控件渲染到普通 DOM，样式由宿主提供。可沿用 `.row`、`.lbl`、`.grow`、`.photos > .ph > img + a.rm`、`.queue > .qi`（完成为 `.ok`，失败为 `.bad`）及 `.qi .bar > i`。
+
+传输沿用串行队列、最多 20 张、每批 20 秒和既有三次尝试机制。XHR 发送文件原始内容，设置 `Content-Type` 与 `X-Photo-Name`，服务返回 `{url, name?}`。监听 `photo-change` 读取 `detail.images`，监听 `photo-queue-change` 读取 `detail.pending`。删除预览只从数组移除引用。失败事件包含文件名、步骤、尝试次数、可用的 HTTP 状态及原因。队列模块仍导出 `createPhotoUploads`、`clipboardPhotos` 和 `fetchPhotoURL`。旧宿主直接调用 `createPhotoUploads` 时可继续沿用 `/api/records/photos` 默认地址。该队列模块能直接在 Node.js 导入。最终失败每项记录一次，控件另发 `component-error`。超出 20 张的拒绝项为 `PHOTO_LIMIT`；批次到期时，正在传输及尚未开始的图片均为 `PHOTO_UPLOAD_FAILED`，原因为“传输超时”。
 
 ## TXT 上传
+
+TXT 控件渲染到普通 DOM，`.row > label.lbl + input[type=file]` 沿用宿主样式。
 
 导入 `txt-upload.js`，使用 `<txt-upload>` 和 `configure({endpoint: recordId => '/api/resources/' + encodeURIComponent(recordId) + '/txt'})`。用户选择文件后，宿主先保存业务记录，再等待 `uploadSelected(recordId)`。未选择文件时返回 `null`。附件请求用 `multipart/form-data` 发送 `file`、`uploadId`，成功读取 `{id, name, url}`。同一文件、记录和入口重试沿用原提交编号。宿主收到错误时保留已保存的记录和附件选择，重试针对原记录。完成或切换业务记录时可调用 `reset()`。服务端继续负责文本编码、权限、持久化与幂等验证。
 
@@ -67,8 +72,10 @@ tbody.append(row)
 
 `returns`、`deviation` 输入百分数，缺项使用 null 或省略，0 是有效值。报价可附 `asOf`、`stale`、`statusLabel` 和 `returnNotes`，带时区的时点在界面按 JST 展示。图表是宿主提供的 DOM 节点。点击标的和信用买残分别发出 `stock-detail-request`、`stock-margin-request`，参数为 `{id}`。筛选、排序、指标计算和弹窗取数由宿主控制。
 
+`id`、`code`、`name` 必须为非空文本。异常报价、涨跌、偏离、标记或图表按缺失处理并记录标的编号及字段。过期状态同时应用于现价和涨跌。
+
 ## 四情景估值图
 
 导入 `valuation-axis.js`，保留 `<valuation-axis>`、`.data` 和 `data-axis`，可作为经典脚本或模块使用。`data` 接受方法、币种、现价、版本与时间，以及 `scenarios`。键为 `bear`、`base`、`bull`、`extreme_bull`，每项使用 `{lower, point, upper}`，均可按原业务语义缺省。组件沿用独立线性轴、上下界端帽、点值标记和现价虚线。区间能重叠，点值缺区间时显示区间待补。可通过 `compact`、`tall` 适配表格或独立图。
 
-调用方负责传入同币种现价、已算定的区间和原方法标签。旧三段仍由原项目的旧图适配器处理。StockCheck 的 PE Band V2 仍由它自己的生成器派生，热力图沿用共用估值图。参数无效回报如 `INVALID_VALUATION_DATA · scenarios.base.point`。
+调用方负责传入同币种现价、已算定的区间和原方法标签。旧三段仍由原项目的旧图适配器处理。StockCheck 的 PE Band V2 仍由它自己的生成器派生，热力图沿用共用估值图。参数无效回报如 `INVALID_VALUATION_DATA · scenarios.base.point`。估值错误附 `title` 并按实际元素名输出。每次赋值产生的同一错误仅记录和派发一次。

@@ -36,7 +36,7 @@ export class SectorHeatmap extends HTMLElement {
   connectedCallback(){this.#observer=new ResizeObserver(entries=>{const box=entries[0].contentRect,key=Math.round(box.width)+':'+matchMedia('(pointer:coarse)').matches;if(key!==this.#size){this.#size=key;this.render();}});this.#observer.observe(this);this.render();}
   disconnectedCallback(){this.#observer?.disconnect();this.#tooltipEvents?.abort();}
   configure(value) {
-    const invalid=(field,message)=>Object.assign(new Error(message),{code:"INVALID_HEATMAP_DATA",component:"sector-heatmap",operation:"configure",field});
+    const invalid=(field,message)=>{const detail={code:'INVALID_HEATMAP_DATA',component:'sector-heatmap',operation:'configure',field,period:value?.period??'daily',market:value?.market};console.error('[sector-heatmap]',{...detail,message});return Object.assign(new Error(message),detail);};
     if(value!=null){
       if(!Array.isArray(value.sectors))throw invalid("sectors","sectors 必须是数组");
       if(!Object.hasOwn(PERIOD_THRESHOLDS,value.period??"daily"))throw invalid("period","周期须为 daily、weekly 或 monthly");
@@ -57,8 +57,8 @@ export class SectorHeatmap extends HTMLElement {
   }
   set data(value){
     try{this.configure(value);}catch(error){
-      const {code,component,operation,field,message}=error;
-      this.dispatchEvent(new CustomEvent("component-error",{bubbles:true,composed:true,detail:{code,component,operation,field,message}}));
+      const {code,component,operation,field,message,period,market}=error;
+      this.dispatchEvent(new CustomEvent("component-error",{bubbles:true,composed:true,detail:{code,component,operation,field,message,period,market}}));
     }
   }
   get data(){return this.#data;}

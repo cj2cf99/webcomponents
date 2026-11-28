@@ -41,9 +41,9 @@ class FlipCard extends HTMLElement {
           ? { code: 'INVALID_FLIP_REQUEST', field: 'detail.face', message: 'detail.face 只接受 front、back 或 toggle' }
           : null
       if (detail) {
-        this.dispatchEvent(new CustomEvent('component-error', { bubbles: true, composed: true,
-          detail: { component: tag, operation: 'flip-card-request', ...detail },
-        }))
+        const error = { component: tag, operation: 'flip-card-request', ...detail }
+        console.error('[flip-card]', error)
+        this.dispatchEvent(new CustomEvent('component-error', { bubbles: true, composed: true, detail: error }))
         return
       }
       this.#show(face === 'toggle' ? this.#otherFace() : face, 'request')
@@ -52,9 +52,10 @@ class FlipCard extends HTMLElement {
 
   configure(options) {
     const invalid = (field, expected) => {
-      throw Object.assign(new Error(field + ' ' + expected), {
-        code: 'INVALID_CONFIG', component: tag, operation: 'configure', field,
-      })
+      const message = field + ' ' + expected
+      const detail = { code: 'INVALID_CONFIG', component: tag, operation: 'configure', field }
+      console.error('[flip-card]', { ...detail, message })
+      throw Object.assign(new Error(message), detail)
     }
     if (!options || typeof options !== 'object') invalid('options', '必须是对象')
     const { question, answer, width = '100%', height, aspectRatio = '16 / 9', initialFace = 'front' } = options
