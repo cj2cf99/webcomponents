@@ -23,3 +23,10 @@
 - 遗留：主站 `src/client/heatmap/tooltip-position.js` 已不被页面使用；非法行业数据时组件保留上一张图且页面无提示，下个组件版本处理。
 - 2026-11-29 个股观察标准行与估值图（StockCheck 与主站）、图片与 TXT 控件（鱼与熊掌与主站）完成接入，主站生产版本 `5a21b265`（提交 017442e）。主站随手记、胡适页、日记图片、鱼与熊掌共用的 `records/photo-uploads.js` 换为标准模块。`photo-upload` 0.1.5 将内部类名改为 `photo-` 前缀，修正与宿主 `.url` 样式撞名。
 - 待办：`G:/selftool/recordanyting` 和 `G:/selftool/diary-attachments` 仍持有旧队列副本，下次同步主站前改用标准模块。主站本机登记仍指向发布工作树；`G:/cloudflare/myapp` 更新到 017442e 之后，注销工作树登记和旧 `legacy` 登记，再对正式路径执行 `install`。
+
+## 附件控件统一（2026-11-29）
+
+- 主站图片与 TXT 登记已改指 `G:/cloudflare/myapp` 正式路径；发布工作树和旧 `legacy` 登记已注销。
+- `recordanyting`（随手记、胡适页）和 `diary-attachments` 的旧队列副本已换为标准模块并登记，上面的对应待办完成。
+- `photo-upload` 0.1.6、`txt-upload` 0.1.5 已装在三个来源子项目和 `G:/cloudflare/myapp`（尚未提交、未部署）。发布工作树 `.release-attachment-controls-20261129` 写入相同内容，未做登记。
+- 热力图、个股行和估值图在 `G:/cloudflare/myapp` 下仍是旧 `legacy` 登记，本次未处理。

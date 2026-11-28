@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>附件控件原型</title>
+<style>
+  body{margin:0;display:grid;grid-template-rows:auto 1fr;height:100vh;font:13px system-ui,"Microsoft YaHei",sans-serif;background:#dfe8e8;color:#1d333e}
+  nav{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 14px;background:#fff;border-bottom:1px solid #c3d9da}
+  label{display:flex;gap:5px;align-items:center}
+  select,button{font:inherit;padding:4px 8px;border:1px solid #c3d9da;border-radius:7px;background:#f9fcfb;color:inherit}
+  main{overflow:auto;padding:12px;text-align:center}
+  iframe{width:100%;height:100%;border:1px solid #c3d9da;border-radius:12px;background:#fff;transition:width .3s ease}
+  iframe.narrow{width:375px}
+</style>
+</head>
+<body>
+<nav aria-label="预览设置">
+  <label>页面 <select name="page"><option value="/diaries">日记</option><option value="/records/">随手记</option><option value="/resources/">鱼与熊掌</option><option value="/records/hu-shi/">我也是胡适</option></select></label>
+  <label>状态 <select name="state"><option value="empty">空态（可操作）</option><option value="ready">已有附件</option><option value="busy">上传中 / 重试</option><option value="failed">失败 / 完成</option><option value="limit">超过 20 张</option><option value="saving">保存中</option><option value="locked">记录锁定</option></select></label>
+  <label>宽度 <select name="width"><option value="wide">桌面</option><option value="narrow">375</option></select></label>
+  <label>主题 <select name="theme"><option value="ink">东方雅致</option><option value="cyber">赛博科技</option></select></label>
+  <button type="button" id="reload">重置</button>
+</nav>
+<main><iframe title="页面预览"></iframe></main>
+<script>
+  const fields = [...document.querySelectorAll('select')]
+  const frame = document.querySelector('iframe')
+  function show() {
+    const value = Object.fromEntries(fields.map(field => [field.name, field.value]))
+    frame.className = value.width === 'narrow' ? 'narrow' : ''
+    frame.src = value.page + '?' + new URLSearchParams({ state: value.state, theme: value.theme })
+  }
+  for (const field of fields) field.addEventListener('change', show)
+  document.getElementById('reload').addEventListener('click', show)
+  show()
+</script>
+</body>
+</html>

@@ -12,11 +12,11 @@
     "file": "components/sector-heatmap.js"
   },
   "photo-upload": {
-    "version": "0.1.5",
+    "version": "0.1.6",
     "file": "components/photo-upload.js"
   },
   "txt-upload": {
-    "version": "0.1.4",
+    "version": "0.1.5",
     "file": "components/txt-upload.js"
   },
   "stock-observation-row": {

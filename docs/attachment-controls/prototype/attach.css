@@ -1,0 +1,69 @@
+/* 拟追加到主站 theme.css 的共用附件样式。四页只在这里定义外观。 */
+html[data-theme] body[data-shell-page] div.attach-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0;margin-top:8px;padding-top:8px;border-top:1px solid var(--t-line)}
+html[data-theme] body[data-shell-page] :is(.attach-photo,.attach-txt){display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%;margin:0}
+html[data-theme] body[data-shell-page] .attach-txt{position:relative}
+/* 动作组可收缩换行，窄屏不撑开宿主容器。 */
+html[data-theme] body[data-shell-page] div.attach-bar.attach-bar .t-action-group{flex:0 1 auto;min-width:0;max-width:100%}
+html[data-theme] body[data-shell-page] div.attach-bar button{margin:0}
+/* 随手记分类行下方已有分隔线。 */
+html[data-theme] body[data-shell-page=records] div.attach-bar{margin-top:0;padding-top:0;border-top:0}
+html[data-theme] body[data-shell-page] .attach-hint{font-size:12px;color:var(--t-muted);white-space:nowrap}
+html[data-theme] body[data-shell-page] .attach-hint kbd{border:1px solid var(--t-line);border-radius:4px;padding:0 4px;font:inherit}
+html[data-theme] body[data-shell-page] .attach-file{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+html[data-theme] body[data-shell-page] .attach-name{display:inline-block;min-width:0;max-width:min(15em,48vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;padding:4px 10px;border-radius:999px;background:var(--t-brand-soft);color:var(--t-brand-ink);animation:attach-pop .22s ease}
+html[data-theme] body[data-shell-page] :is(.attach-bar [hidden],.attach-file[hidden]){display:none!important}
+html[data-theme] body[data-shell-page] .attach-txt>a{font-size:12px;color:var(--t-brand-ink)}
+
+html[data-theme] body[data-shell-page] .attach-photos{display:flex;flex-wrap:wrap;gap:8px;min-width:0;margin:8px 0 0;padding:0}
+html[data-theme] body[data-shell-page] .attach-photos .attach-thumb{position:relative;display:inline-flex;align-items:center;justify-content:center;width:auto;height:auto;min-width:72px;min-height:44px;overflow:visible;border-radius:10px;border:1px solid var(--t-line);background:var(--t-surface-2);animation:attach-pop .22s ease}
+html[data-theme] body[data-shell-page] .attach-photos .attach-thumb img{display:block;width:72px;height:72px;object-fit:contain;border-radius:9px}
+html[data-theme] body[data-shell-page] .attach-photos .attach-link{max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;padding:0 22px 0 10px;color:var(--t-brand-ink)}
+html[data-theme] body[data-shell-page] .attach-bar :is(a,button).attach-remove,
+html[data-theme] body[data-shell-page] .attach-photos :is(a,button).attach-remove{display:inline-grid;place-items:center;width:24px;height:24px;min-width:0;min-height:0;padding:0;border:1px solid var(--t-line);border-radius:50%;background:var(--t-surface);color:var(--t-ink);font-size:14px;line-height:1;text-decoration:none;cursor:pointer;transition:transform .18s ease,color .18s ease}
+html[data-theme] body[data-shell-page] .attach-photos :is(a,button).attach-remove{position:absolute;right:-6px;top:-6px}
+html[data-theme] body[data-shell-page] :is(a,button).attach-remove:hover{color:var(--t-danger);transform:scale(1.12)}
+html[data-theme] body[data-shell-page] :is(a,button).attach-remove:disabled{opacity:.4;cursor:default;transform:none}
+
+html[data-theme] body[data-shell-page] .attach-queue{display:grid;gap:6px;min-width:0;max-height:220px;overflow:auto;list-style:none;margin:8px 0 0;padding:0}
+html[data-theme] body[data-shell-page] :is(.attach-queue,.attach-photos):empty{display:none}
+html[data-theme] body[data-shell-page] .attach-queue .attach-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;margin:0;padding:6px 10px;border-radius:9px;background:var(--t-surface-2);color:var(--t-ink);font-size:12px;animation:attach-pop .22s ease}
+html[data-theme] body[data-shell-page] .attach-item-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-theme] body[data-shell-page] .attach-item-status{color:var(--t-brand-ink);text-align:right}
+html[data-theme] body[data-shell-page] .attach-queue .attach-progress{grid-column:1/-1;display:block;height:5px;border-radius:3px;overflow:hidden;background:var(--t-line)}
+html[data-theme] body[data-shell-page] .attach-queue .attach-progress i{display:block;height:100%;background:var(--t-brand);transition:width .28s ease}
+html[data-theme] body[data-shell-page] .attach-item[data-state=retry] .attach-progress{background:repeating-linear-gradient(115deg,var(--t-line) 0 8px,color-mix(in srgb,var(--t-gold) 55%,transparent) 8px 16px);background-size:200% 100%;animation:attach-wait 1.4s linear infinite}
+html[data-theme] body[data-shell-page] .attach-item[data-state=failed] .attach-item-status{color:var(--t-danger)}
+html[data-theme] body[data-shell-page] .attach-queue .attach-item[data-state=failed] .attach-progress i{background:var(--t-danger)}
+html[data-theme] body[data-shell-page] .attach-item[data-state=failed]{animation:attach-shake .3s ease}
+html[data-theme] body[data-shell-page] .attach-item[data-state=done] .attach-item-status{color:var(--t-ok,var(--t-brand-ink))}
+
+/* 鱼与熊掌：两个元素排进同一行，缩略图、队列和 TXT 状态各占整行。 */
+html[data-theme] body[data-shell-page] div.attach-bar>:is(photo-upload,txt-upload){display:contents}
+html[data-theme] body[data-shell-page] div.attach-bar>photo-upload>.attach-photo{order:0}
+html[data-theme] body[data-shell-page] div.attach-bar>txt-upload>.attach-txt{order:1}
+html[data-theme] body[data-shell-page] div.attach-bar>photo-upload>.attach-photos{order:2;flex:0 0 100%;margin:0}
+html[data-theme] body[data-shell-page] div.attach-bar>photo-upload>.queue{order:3;flex:0 0 100%;margin:0}
+html[data-theme] body[data-shell-page] div.attach-bar>txt-upload>small{order:4;flex:0 0 100%}
+
+html[data-theme] body[data-shell-page] dialog.photo-url-dialog{width:min(420px,calc(100% - 32px));max-height:calc(100% - 24px);padding:0;border:1px solid var(--t-line);border-radius:16px;background:var(--t-surface);color:var(--t-ink);box-shadow:0 18px 56px #00102042}
+html[data-theme] body[data-shell-page] dialog.photo-url-dialog[open]{animation:attach-pop .2s ease}
+html[data-theme] body[data-shell-page] dialog.photo-url-dialog::backdrop{background:#0b172566}
+html[data-theme] body[data-shell-page] .photo-url-body{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:16px;text-align:left}
+html[data-theme] body[data-shell-page] .photo-url-body h3{margin:0;font-size:15px}
+html[data-theme] body[data-shell-page] .photo-url-body label{display:grid;gap:5px;margin:0;font-size:13px;color:var(--t-muted)}
+html[data-theme] body[data-shell-page] .photo-url-body input{width:100%;min-width:0;margin:0;font-size:16px}
+html[data-theme] body[data-shell-page] .photo-url-body small{font-size:12px;color:var(--t-muted)}
+html[data-theme] body[data-shell-page] .photo-url-body p{margin:0;font-size:12px;color:var(--t-danger);animation:attach-shake .3s ease}
+html[data-theme] body[data-shell-page] .photo-url-body [hidden]{display:none}
+html[data-theme] body[data-shell-page] .photo-url-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:0}
+html[data-theme] body[data-shell-page] .photo-url-actions button{margin:0}
+html[data-theme] body[data-shell-page] .photo-url-actions>.t-action-group{margin-inline-start:auto}
+
+@media (pointer:coarse){
+ html[data-theme] body[data-shell-page] .attach-bar :is(a,button).attach-remove,
+ html[data-theme] body[data-shell-page] .attach-photos :is(a,button).attach-remove{width:32px;height:32px}
+ html[data-theme] body[data-shell-page] .photo-url-body input{min-height:44px}
+}
+@keyframes attach-pop{from{opacity:0;transform:translateY(5px) scale(.97)}}
+@keyframes attach-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+@keyframes attach-wait{to{background-position:-200% 0}}

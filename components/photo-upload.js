@@ -119,6 +119,51 @@ function photoError(code, operation, message, details = {}) {
  return Object.assign(new Error(message),detail);
 }
 
+// 网址弹窗：确认返回合法的 HTTPS 地址，取消返回 null。样式由宿主提供。
+export function askPhotoURL(container){
+ const doc=container?.ownerDocument;
+ if(!doc||typeof container.append!=='function')throw photoError('INVALID_CONFIG','askPhotoURL','请指定网址弹窗所在的容器',{field:'container'});
+ const opener=doc.activeElement,dialog=doc.createElement('dialog');
+ dialog.className='photo-url-dialog';
+ dialog.setAttribute('aria-label','从网址添加图片');
+ dialog.innerHTML='<div class="photo-url-body"><h3>从网址添加图片</h3>'+
+  '<label>图片直链<input type="text" inputmode="url" placeholder="https://…" autocomplete="off" autofocus></label>'+
+  '<small>跨站读取受限时，请复制图片后粘贴</small><p role="alert" hidden></p>'+
+  '<div class="photo-url-actions"><button type="button" data-url="cancel">取消</button>'+
+  '<button type="button" class="primary" data-url="add">添加图片</button></div></div>';
+ const input=dialog.querySelector('input'),alert=dialog.querySelector('[role=alert]');
+ let result=null,outside=false;
+ const confirm=()=>{
+  let url;try{url=new URL(input.value.trim());}catch{}
+  const message=url?.protocol==='blob:'?'blob 是来源网页的临时地址，请复制图片后粘贴'
+   :url?.protocol!=='https:'||url.username||url.password?'请输入不含账号密码的完整 HTTPS 图片网址':'';
+  if(message){alert.textContent=message;alert.hidden=false;input.focus();return;}
+  result=url.href;
+  dialog.close();
+ };
+ dialog.querySelector('[data-url=cancel]').addEventListener('click',()=>dialog.close());
+ dialog.querySelector('[data-url=add]').addEventListener('click',confirm);
+ input.addEventListener('input',()=>{alert.hidden=true;});
+ // 宿主在表单或 document 上监听这两类事件，弹窗内的操作到此为止；默认行为（含 Esc）保留。
+ dialog.addEventListener('paste',event=>event.stopPropagation());
+ dialog.addEventListener('keydown',event=>{
+  event.stopPropagation();
+  if(event.key!=='Enter'||event.target!==input)return;
+  event.preventDefault();
+  if(!event.isComposing&&event.keyCode!==229)confirm();
+ });
+ // 按下和松开都落在弹窗外才算点击外部，框内拖选文字不会误关。
+ dialog.addEventListener('pointerdown',event=>{outside=event.target===dialog;});
+ dialog.addEventListener('click',event=>{if(outside&&event.target===dialog)dialog.close();});
+ container.append(dialog);
+ dialog.showModal();
+ return new Promise(resolve=>dialog.addEventListener('close',()=>{
+  dialog.remove();
+  if(opener?.isConnected)opener.focus();
+  resolve(result);
+ },{once:true}));
+}
+
 if (typeof HTMLElement !== 'undefined' && !customElements.get(photoTag)) {
  class PhotoUpload extends HTMLElement {
   #queue;
@@ -143,19 +188,20 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get(photoTag)) {
 
   #initialize(){
    if(this.#controls)return;
-   this.innerHTML='<div class="photos"></div><div class="row"><button type="button" class="photo-choose" disabled>上传图片</button>'+
-    '<input class="photo-files" type="file" accept="image/*" multiple hidden disabled>'+
-    '<span class="lbl">或 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴</span>'+
-    '<input class="grow photo-url" placeholder="HTTPS 图片网址，回车获取" aria-label="图片网址" disabled></div>'+
-    '<div class="queue" aria-live="polite"></div>';
-   const choose=this.querySelector('.photo-choose'),files=this.querySelector('.photo-files'),url=this.querySelector('.photo-url');
-   this.#controls=[choose,files,url];
+   this.innerHTML='<div class="photos attach-photos"></div><div class="row attach-photo">'+
+    '<button type="button" class="photo-choose" disabled>添加图片</button>'+
+    '<button type="button" class="photo-url-open" aria-haspopup="dialog" disabled>图片网址</button>'+
+    '<small class="lbl attach-hint"><kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴</small>'+
+    '<input class="photo-files" type="file" accept="image/*" multiple hidden disabled></div>'+
+    '<div class="queue attach-queue" aria-live="polite"></div>';
+   const choose=this.querySelector('.photo-choose'),files=this.querySelector('.photo-files'),open=this.querySelector('.photo-url-open');
+   this.#controls=[choose,files,open];
    choose.onclick=()=>files.click();
    files.onchange=()=>{this.addFiles(files.files);files.value='';};
-   url.onkeydown=event=>{
-    if(event.key!=='Enter')return;
-    event.preventDefault();
-    if(url.value.trim()){this.addUrl(url.value.trim());url.value='';}
+   open.onclick=async()=>{
+    const queue=this.#queue,url=await askPhotoURL(this);
+    // 弹窗期间被移除、重新配置或设为不可用时丢弃输入。
+    if(url&&queue===this.#queue&&this.isConnected&&!this.closest('[inert]'))this.addUrl(url);
    };
    this.addEventListener('paste',event=>{
     if(!event.defaultPrevented&&this.paste(event.clipboardData))event.preventDefault();
@@ -217,7 +263,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get(photoTag)) {
    const list=this.querySelector('.photos');
    list.replaceChildren(...this.#images.map((url,index)=>{
     const row=document.createElement('span'),image=document.createElement('img'),button=document.createElement('a');
-    row.className='ph';
+    row.className='ph attach-thumb';
     image.alt='图片 '+(index+1);
     try{image.src=this.#previewUrl(url);}
     catch(error){
@@ -230,7 +276,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get(photoTag)) {
      }
     }
     button.href='#';
-    button.className='rm';
+    button.className='rm attach-remove';
     button.textContent='×';
     button.setAttribute('aria-label','移除图片 '+(index+1));
     button.onclick=event=>{
@@ -247,12 +293,15 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get(photoTag)) {
    const list=this.querySelector('.queue');
    list.replaceChildren(...items.map(item=>{
     const row=document.createElement('div');
-    row.className=item.done?(item.error?'qi bad':'qi ok'):'qi';
+    row.className='attach-item '+(item.done?(item.error?'qi bad':'qi ok'):'qi');
+    row.dataset.state=item.done?(item.error?'failed':'done'):item.stage==='retry-wait'?'retry':'upload';
     const name=document.createElement('span'),status=document.createElement('span');
     const bar=document.createElement('span'),fill=document.createElement('i');
+    name.className='attach-item-name';
+    status.className='attach-item-status';
     name.textContent=item.uploadedName||item.file.name||'图片';
     status.textContent=item.done ? item.error||'传输完成' : ({fetching:'获取中','retry-wait':'重试中'})[item.stage]||'传输中';
-    bar.className='bar';
+    bar.className='bar attach-progress';
     fill.style.width=(item.progress??0)+'%';
     bar.append(fill);
     row.append(name,status,bar);

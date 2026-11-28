@@ -45,13 +45,34 @@ card.dispatchEvent(new CustomEvent('flip-card-request', {detail: {face: 'back'}}
 
 导入 `photo-upload.js`，使用 `<photo-upload>` 和 `configure({endpoint, images, previewUrl})`。`endpoint` 为同源地址，`images` 是已有图片引用数组，`previewUrl` 把引用转成宿主可访问的预览地址。宿主可调用 `addFiles(files)`、`addUrl(url)` 或 `paste(clipboardData)`。组件提供图片文件、HTTPS 直链和聚焦区域内粘贴。宿主页面级 `paste` 监听须先检查 `event.defaultPrevented`，再调用 `paste`，避免重复上传。
 
-图片控件渲染到普通 DOM，样式由宿主提供。组件自有元素类名带 `photo-` 前缀（`.photo-choose`、`.photo-files`、`.photo-url`），避免与宿主样式撞名。可沿用 `.row`、`.lbl`、`.grow`、`.photos > .ph > img + a.rm`、`.queue > .qi`（完成为 `.ok`，失败为 `.bad`）及 `.qi .bar > i`。
+图片控件渲染到普通 DOM，样式由宿主提供。组件自有元素类名带 `photo-` 前缀（`.photo-choose`、`.photo-url-open`、`.photo-files`），避免与宿主样式撞名。可沿用 `.row`、`.lbl`、`.photos > .ph > img + a.rm`、`.queue > .qi`（完成为 `.ok`，失败为 `.bad`）及 `.qi .bar > i`。
+
+按钮只含纯文字，图标和收起效果由宿主决定。网址输入在点击「图片网址」后弹出。
+
+### 网址弹窗
+
+自行管理队列的宿主可导入 `askPhotoURL(container)`。它在 `container` 内打开原生对话框，返回 `Promise<string|null>`：确认返回不含账号密码的 HTTPS 地址，取消、Esc 或点击弹窗外返回 `null`，焦点回到打开前的元素。回车确认，输入法组合中忽略。弹窗阻止 `keydown` 和 `paste` 冒泡。返回后由宿主复查保存中、锁定等状态，再命名并入队。样式类名为 `.photo-url-dialog`、`.photo-url-body`、`.photo-url-actions`。在 `document` 上拦截 Esc 的宿主须在有打开对话框时放过。
+
+### 统一附件结构
+
+`<photo-upload>`、`<txt-upload>` 与自建附件区共用以下类名，样式由宿主写一份。
+
+| 类名 | 用途 |
+| --- | --- |
+| `.attach-bar` | 工具栏容器 |
+| `.attach-photo`、`.attach-txt`、`.attach-hint` | 图片操作组、TXT 操作组、粘贴提示 |
+| `.attach-file > .attach-name + .attach-remove` | 已选 TXT 文件名与移除 |
+| `.attach-photos > .attach-thumb` | 已添加图片，移除按钮为 `.attach-remove` |
+| `.attach-queue > .attach-item[data-state]` | 队列条目，状态为 `upload`、`retry`、`failed`、`done` |
+| `.attach-item-name`、`.attach-item-status`、`.attach-progress > i` | 条目名称、状态和进度 |
+
+宿主给 `.attach-file` 设置 `display` 时，须同时保留 `[hidden]` 隐藏规则。两个元素排进同一行时，宿主把它们放进 `.attach-bar`，设 `display: contents`，用 `order` 让缩略图、队列和 TXT 状态各占整行。
 
 传输沿用串行队列、最多 20 张、每批 20 秒和既有三次尝试机制。XHR 发送文件原始内容，设置 `Content-Type` 与 `X-Photo-Name`，服务返回 `{url, name?}`。监听 `photo-change` 读取 `detail.images`，监听 `photo-queue-change` 读取 `detail.pending`。删除预览只从数组移除引用。失败事件包含文件名、步骤、尝试次数、可用的 HTTP 状态及原因。队列模块仍导出 `createPhotoUploads`、`clipboardPhotos` 和 `fetchPhotoURL`。旧宿主直接调用 `createPhotoUploads` 时可继续沿用 `/api/records/photos` 默认地址。该队列模块能直接在 Node.js 导入。最终失败每项记录一次，控件另发 `component-error`。超出 20 张的拒绝项为 `PHOTO_LIMIT`；批次到期时，正在传输及尚未开始的图片均为 `PHOTO_UPLOAD_FAILED`，原因为“传输超时”。
 
 ## TXT 上传
 
-TXT 控件渲染到普通 DOM，`.row > label.lbl + input[type=file]` 沿用宿主样式。
+TXT 控件渲染到普通 DOM：`.row.attach-txt` 内为「附加 TXT」按钮（`.txt-choose`）、隐藏的文件框、已选文件名和移除按钮（`.txt-clear`），样式由宿主提供。选择或移除文件时发出 `txt-selection-change`，`detail.name` 为文件名或 `null`。上传中三个控件均禁用。
 
 导入 `txt-upload.js`，使用 `<txt-upload>` 和 `configure({endpoint: recordId => '/api/resources/' + encodeURIComponent(recordId) + '/txt'})`。用户选择文件后，宿主先保存业务记录，再等待 `uploadSelected(recordId)`。未选择文件时返回 `null`。附件请求用 `multipart/form-data` 发送 `file`、`uploadId`，成功读取 `{id, name, url}`。同一文件、记录和入口重试沿用原提交编号。宿主收到错误时保留已保存的记录和附件选择，重试针对原记录。完成或切换业务记录时可调用 `reset()`。服务端继续负责文本编码、权限、持久化与幂等验证。
 

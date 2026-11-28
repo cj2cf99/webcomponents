@@ -1,5 +1,4 @@
 const tag = 'txt-upload'
-let inputNumber = 0
 
 function failure(code, message, details = {}) {
   const detail = { code, component: tag, operation: 'uploadSelected', ...details }
@@ -14,6 +13,9 @@ class TxtUpload extends HTMLElement {
 
   #input
   #statusLine
+  #choose
+  #selected
+  #clear
 
   connectedCallback() {
     const doc = this.ownerDocument
@@ -29,18 +31,45 @@ class TxtUpload extends HTMLElement {
 
   #initialize() {
     if (this.#input) return
-    const id = 'txt-upload-file-' + ++inputNumber
-    this.innerHTML = '<div class="row"><label class="lbl" for="' + id + '">附加 TXT</label>' +
-      '<input id="' + id + '" type="file" accept=".txt" disabled></div><small role="status" hidden></small>'
+    this.innerHTML = '<div class="row attach-txt"><button type="button" class="txt-choose" disabled>附加 TXT</button>' +
+      '<input type="file" accept=".txt" hidden disabled><span class="attach-file" hidden><span class="attach-name"></span>' +
+      '<button type="button" class="txt-clear attach-remove" aria-label="移除已选 TXT">×</button></span></div>' +
+      '<small role="status" hidden></small>'
     this.#input = this.querySelector('input')
     this.#statusLine = this.querySelector('small')
-    this.#input.addEventListener('change', event => {
+    this.#choose = this.querySelector('.txt-choose')
+    this.#selected = this.querySelector('.attach-file')
+    this.#clear = this.querySelector('.txt-clear')
+    this.#choose.addEventListener('click', () => this.#input.click())
+    this.#clear.addEventListener('click', () => {
+      this.reset()
+      this.#announceSelection()
+    })
+    this.#input.addEventListener('change', () => {
       this.#attempt = undefined
       this.#status('')
-      this.dispatchEvent(new CustomEvent('txt-selection-change', {
-        detail: { name: event.target.files[0]?.name ?? null }, bubbles: true, composed: true,
-      }))
+      this.#showSelection()
+      this.#announceSelection()
     })
+  }
+
+  #showSelection() {
+    const name = this.#input.files[0]?.name ?? ''
+    const label = this.#selected.firstElementChild
+    label.textContent = name
+    label.title = name
+    this.#selected.hidden = !name
+  }
+
+  #announceSelection() {
+    this.dispatchEvent(new CustomEvent('txt-selection-change', {
+      detail: { name: this.#input.files[0]?.name ?? null }, bubbles: true, composed: true,
+    }))
+  }
+
+  #enable() {
+    const disabled = this.#busy || !this.#endpoint
+    for (const control of [this.#input, this.#choose, this.#clear]) control.disabled = disabled
   }
 
   configure(options) {
@@ -51,7 +80,7 @@ class TxtUpload extends HTMLElement {
     if (this.#busy) throw failure('UPLOAD_IN_PROGRESS', '请等本次 TXT 上传结束后再修改配置', { operation: 'configure' })
     this.#initialize()
     this.#endpoint = endpoint
-    this.#input.disabled = false
+    this.#enable()
   }
 
   reset() {
@@ -59,6 +88,7 @@ class TxtUpload extends HTMLElement {
     this.#attempt = undefined
     this.#initialize()
     this.#input.value = ''
+    this.#showSelection()
     this.#status('')
   }
 
@@ -95,7 +125,7 @@ class TxtUpload extends HTMLElement {
       const attempt = this.#attempt
       if (attempt.result) return attempt.result
       this.#busy = true
-      input.disabled = true
+      this.#enable()
       this.#status('正在上传 ' + fileName)
       const body = new FormData()
       body.set('file', file)
@@ -125,7 +155,7 @@ class TxtUpload extends HTMLElement {
       throw error
     } finally {
       this.#busy = false
-      input.disabled = !this.#endpoint
+      this.#enable()
     }
   }
 
